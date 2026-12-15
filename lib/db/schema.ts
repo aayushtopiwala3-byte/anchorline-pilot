@@ -256,6 +256,7 @@ export const emailsIn = pgTable("emails_in", {
   attachments: jsonb("attachments"),
   rehearsal: boolean("rehearsal").default(false),
   attempts: integer("attempts").default(0),
+  claimedAt: ts("claimed_at"),
   repliedAt: ts("replied_at"),
   createdAt: ts("created_at").defaultNow(),
 });

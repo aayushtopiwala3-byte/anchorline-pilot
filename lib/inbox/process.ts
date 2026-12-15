@@ -1,5 +1,5 @@
 // Store → classify → act → reply (§5.8). Match generously, decide strictly (R5). Escalate on doubt (R8).
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "../db/client";
 import { env, senderAddress } from "../env";
 import { generateJson } from "../ai/client";
@@ -156,10 +156,18 @@ async function reply(e: EmailRow, kind: string, html: string, text: string) {
 }
 
 // ---------- main processor ----------
-export async function processInbox(maxN = 8) {
-  const rows = await db().select().from(schema.emailsIn).where(and(inArray(schema.emailsIn.status, ["new", "retry"]), lt(schema.emailsIn.attempts, 4))).limit(maxN);
+export async function processInbox(maxN = 8, onlyIds?: number[]) {
+  const claimable = or(inArray(schema.emailsIn.status, ["new", "retry"]), and(eq(schema.emailsIn.status, "processing"), lt(schema.emailsIn.claimedAt, new Date(Date.now() - 5 * 60000))));
+  const where = and(claimable, lt(schema.emailsIn.attempts, 4), onlyIds ? inArray(schema.emailsIn.id, onlyIds) : undefined);
+  // pilot mail first (authorised or rehearsal), then oldest first
+  const rows = await db().select().from(schema.emailsIn).where(where)
+    .orderBy(desc(schema.emailsIn.rehearsal), sql`lower(${schema.emailsIn.fromAddr}) = ${env("AUTHORIZED_SENDER").toLowerCase()} desc`, asc(schema.emailsIn.id)).limit(maxN);
   const done: string[] = [];
   for (const e of rows) {
+    // atomic claim: the scheduler's tick and the rehearsal script can never process the same email twice
+    const claimed = await db().update(schema.emailsIn).set({ status: "processing", claimedAt: new Date() })
+      .where(and(eq(schema.emailsIn.id, e.id), claimable)).returning({ id: schema.emailsIn.id });
+    if (!claimed.length) continue;
     try { done.push(await processOne(e)); }
     catch (err) {
       await db().update(schema.emailsIn).set({ status: "retry", attempts: (e.attempts ?? 0) + 1, actionSummary: `failed: ${(err as Error).message.slice(0, 200)} — will retry` }).where(eq(schema.emailsIn.id, e.id));
