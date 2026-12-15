@@ -57,7 +57,7 @@ export async function pollInbox(): Promise<{ stored: number; folders: Record<str
             rehearsal: /\[REHEARSAL\]/i.test(p.subject || ""), status: "new",
           }).onConflictDoNothing().returning({ id: schema.emailsIn.id });
           if (r.length) { stored++; folders[folder] = (folders[folder] || 0) + 1; }
-          if (folder === "[Gmail]/Spam") toMove.push(uid);
+          if (folder === "[Gmail]/Spam" && (fromAddr === env("AUTHORIZED_SENDER").toLowerCase() || /karthik|anchorline|pilot/i.test(`${p.subject || ""} ${text.slice(0, 2000)}`))) toMove.push(uid); // only rescue pilot mail from spam
         }
         if (toMove.length) { try { await client.messageMove(toMove.join(","), "INBOX", { uid: true }); } catch { /* best effort */ } }
         await kvSet(cursorKey, maxUid);

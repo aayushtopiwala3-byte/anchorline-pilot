@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db/client";
 import { PageHead, Card, Chip, Empty, ErrorBox } from "@/components/ui";
 import { fmtIst } from "@/lib/time";
 import { senderAddress, env } from "@/lib/env";
+import { publicEmail } from "@/lib/inbox/privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const kind = sp.kind ?? ""; const q = (sp.q ?? "").toLowerCase(); const auth = sp.auth ?? "";
   let rows, outs;
   try {
-    rows = await db().select().from(schema.emailsIn).orderBy(desc(schema.emailsIn.receivedAt)).limit(300);
+    rows = (await db().select().from(schema.emailsIn).orderBy(desc(schema.emailsIn.receivedAt)).limit(300)).map(publicEmail);
     outs = rows.length ? await db().select().from(schema.emailsOut).where(inArray(schema.emailsOut.relatedKey, rows.map((r) => `reply:${r.messageId}`))) : [];
   } catch (e) { return <ErrorBox what="the inbox" error={e} />; }
   const sent = await db().select().from(schema.emailsOut).orderBy(desc(schema.emailsOut.sentAt)).limit(40);

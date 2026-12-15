@@ -1,4 +1,5 @@
 // §5.9 daily report per book at report_time_ist on each of its trading days + final wrap. Self-healing, idempotent.
+import { isPilotRelated } from "./inbox/privacy";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "./db/client";
 import { env, siteUrl, senderAddress } from "./env";
@@ -181,7 +182,9 @@ export async function buildReport(b: Book, date: string, kind: "report" | "wrap"
   if (configChanges.length) parts.push(`<ul style="font-size:13px">${configChanges.map((c) => `<li><b>v${c.version}</b> (${fmtIst(c.effectiveAt)}): ${esc(c.summary)}${c.sourceEmailId ? ` — from email #${c.sourceEmailId}` : ""}</li>`).join("")}</ul>`);
 
   parts.push(H(++n, "Inbox"));
-  parts.push(inbox.length ? tbl(["Received", "From", "Subject", "Authorised", "What was done"], inbox.map((e) => [fmtIst(e.receivedAt), esc(e.fromAddr), esc(e.subject), e.authorised ? "yes" : "no", esc(e.actionSummary || e.status)])) : `<p style="font-size:13px">No emails received since the last report.</p>`);
+  const inboxShown = inbox.filter(isPilotRelated); const inboxHidden = inbox.length - inboxShown.length;
+  parts.push(inboxShown.length ? tbl(["Received", "From", "Subject", "Authorised", "What was done"], inboxShown.map((e) => [fmtIst(e.receivedAt), esc(e.fromAddr), esc(e.subject), e.authorised ? "yes" : "no", esc(e.actionSummary || e.status)])) : `<p style="font-size:13px">No pilot-related emails received since the last report.</p>`);
+  if (inboxHidden) parts.push(`<p style="font-size:12px;color:#666">${inboxHidden} other email(s) not about the pilot and not from the authorised address were ignored (no reply; content not shown).</p>`);
 
   parts.push(H(++n, "Sources"));
   parts.push(statusChanges.length || trustMoves.length ? `<ul style="font-size:13px">${(statusChanges.length ? statusChanges : trustMoves.slice(0, 6)).map((t) => `<li>${STATUS_ICON[t.statusAfter || "neutral"]} ${esc(t.sourceKey)}: ${(t.before ?? 0).toFixed(2)} → ${(t.after ?? 0).toFixed(2)}${t.statusAfter !== t.statusBefore ? ` (${t.statusBefore} → <b>${t.statusAfter}</b>)` : ""}${t.tradeId ? ` — after ${t.tradeId}` : " — shadow"}</li>`).join("")}</ul>` : `<p style="font-size:13px">No trust changes (trust only moves when a trade closes).</p>`);
@@ -203,7 +206,7 @@ export async function buildReport(b: Book, date: string, kind: "report" | "wrap"
     "", "SOLD:", ...(sold.length ? sold.map((t) => `- ${t.id} ${t.ticker} ${usd(t.entryPrice)} -> ${usd(t.exitPrice)} ${usd(t.pnlUsd)} (${pct(t.pnlPct)}) ${t.exitRule} excess ${pct(t.excess)} ${t.verdict}`) : ["- nothing"]),
     "", `READ: ${cr.items} items -> ${cr.scored} scored -> best ${Number(cr.best).toFixed(1)} vs bar ${cfg.entry_threshold_half}`,
     ...near.map((x) => `- near miss ${x.ticker} ${(x.score ?? 0).toFixed(1)}: ${x.rejectDetail ?? ""}`),
-    "", `INBOX: ${inbox.length} email(s)`, ...inbox.map((e) => `- ${e.fromAddr}: ${e.subject} -> ${e.actionSummary}`),
+    "", `INBOX: ${inboxShown.length} pilot-related email(s)${inboxHidden ? `, ${inboxHidden} unrelated ignored` : ""}`, ...inboxShown.map((e) => `- ${e.fromAddr}: ${e.subject} -> ${e.actionSummary}`),
     "", `COST: last 24h $${costs.last24.toFixed(4)}; cumulative $${costs.total.toFixed(4)}`,
   ].join("\n") + footerText();
 

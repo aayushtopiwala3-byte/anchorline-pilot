@@ -1,6 +1,6 @@
 // §5.1 one tick: ingest → cluster → read/score → books (gates, orders, exits) → learn → inbox → reports → health.
 // Idempotent and stateless; a lease lock makes double-firing (cron-job.org + GitHub Actions) harmless.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { db, schema } from "./db/client";
 import { acquireLock, releaseLock, currentConfig, flags as getFlags, getBooks, kvGet, kvSet, audit } from "./store";
 import { seedOnce } from "./seed";
@@ -33,10 +33,13 @@ async function every(key: string, minutes: number, fn: () => Promise<unknown>) {
   return r;
 }
 
-export async function runTick(src: string) {
+export async function runTick(src: string, opts: { books?: string[] } = {}) {
   const started = Date.now();
   const holder = `${src}-${started}`;
   if (!(await acquireLock("tick", holder, 58))) return { ok: true, skipped: "another tick is running" };
+  // a tick killed mid-run (crash, platform timeout) never writes its end — mark it so it doesn't show "running" forever
+  await db().update(schema.ticks).set({ status: "abandoned", finishedAt: new Date() })
+    .where(and(eq(schema.ticks.status, "running"), lt(schema.ticks.startedAt, new Date(Date.now() - 5 * 60000))));
   const tick = (await db().insert(schema.ticks).values({ src, status: "running" }).returning({ id: schema.ticks.id }))[0];
   const results: StepResult[] = [];
   const logs: string[] = [];
@@ -103,7 +106,8 @@ export async function runTick(src: string) {
 
     // ---- books (practice first, then pilot; isolated) ----
     const macro = (await db().select().from(schema.macroDaily).orderBy(schema.macroDaily.date).limit(400)).pop();
-    for (const b of await getBooks()) {
+    if (opts.books) log(`books limited to: ${opts.books.join(", ")}`);
+    for (const b of (await getBooks()).filter((x) => !opts.books || opts.books.includes(x.id))) {
       await step(`book_${b.id}`, () => runBook(b, { cfg, configVersion: cfgRow.version, cal, flags: fl, marketOpen, riskOff: !!macro?.riskOff }, (m, e) => log(`[${b.id}] ${m}`, e)));
     }
 
