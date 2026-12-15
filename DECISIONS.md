@@ -73,3 +73,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   can't cut a tick short. `?wait=1` runs synchronously; `?book=X|P` limits a tick to one book.
 - The pilot Gmail is also a personal mailbox: unrelated mail is stored but masked on the public Inbox page and left out
   of daily reports (count only); only pilot-related spam is moved to the Inbox.
+- 15 Dec, 23:10 IST, grader rehearsal (12 golden emails, injected as [REHEARSAL], real processor, replies to
+  PRACTICE_REPORT_TO): first run 11/12 and exposed three bugs, all fixed with deterministic code:
+  (1) the model wrote dates in 2020 (prompt lacked the year) — a past close-out would have flattened at once; dates
+  are now moved into the current year, close-outs capped at 15 min before that day's close, past close-outs refused;
+  (2) a pause "tomorrow" was stored as a future-effective version, which the next email silently superseded — pauses
+  are now a paused_from/paused_until window inside the conditions; (3) "tomorrow (Thursday)" is contradictory on a
+  Tuesday — the pause now covers both days and the ack asks Karthik to confirm. Second run: 12/12 PASS; conditions
+  restored to v1 defaults (v17, verified). Inbox processing now claims each email atomically.

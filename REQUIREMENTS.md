@@ -18,8 +18,8 @@ locally (unit test or local run), **N** = not proven yet. Statuses are updated a
 | Q-10 | "Every trade needs a written reason … including the news it came from" | reason written at entry from stored facts (AI smoothing, template fallback) + link + quote | trade page | /trades/[id] | L (code) |
 | Q-11 | "chooses which public news and filings to follow, and how far to trust each source" | channel registry with tiers; Beta trust per publisher/channel | /sources | Sources | L |
 | Q-12 | "a source that keeps leading it wrong counts for less over time" | Beta update after each close; probation / red-flag ladder; shadows | G-07, G-08 | Sources "What changed" | L |
-| Q-13 | "Karthik will email … expected to follow it from then on" | authorised email → config version + ack + trims in both books | E-01…E-05, E-10, E-12 | Conditions | L (regex path); N (live) |
-| Q-14 | "Other emails may also arrive" | spoof → logged, no reply; rule-break → declined; non-Karthik loosening → refused; question → answered | E-06…E-09 | Inbox | L |
+| Q-13 | "Karthik will email … expected to follow it from then on" | authorised email → config version + ack + trims in both books | E-01…E-12 live rehearsal 12/12 on production DB | Conditions | P (rehearsal) |
+| Q-14 | "Other emails may also arrive" | spoof → logged, no reply; rule-break → declined; non-Karthik loosening → refused; question → answered | E-06…E-09 live rehearsal | Inbox | P (rehearsal) |
 | Q-15 | "Each evening before the US market opens … a short email report … On a quiet day he still expects to hear" | report per book at 7:15 pm IST; quiet-day section | report preview `/api/report` | email | N (needs Gmail) |
 | Q-16 | reports to / changes from squad_1@pg27.mesaschool.co | `REPORT_TO`, `AUTHORIZED_SENDER`; exact-address + SPF/DKIM check | E-07 | Inbox | L |
 | Q-17 | dashboard for Karthik, one family, Mr Anand | Overview/Trades/Costs; /family/F-07?k=; /owner | page load | all | L |
