@@ -64,3 +64,12 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
 ## Log
 - 15 Dec, build: schema pushed to Neon; golden set 19/19 and email set 11/11 pass locally; first local ticks ingest
   SEC 8-K, Business Wire, PR Newswire, FDA, Fed, halts, FX, earnings and VIX successfully.
+- 15 Dec, 22:15 IST, go-live: Alpaca + Gmail keys loaded. Read-only check: PRACTICE …12IL and PILOT …AA3D are
+  different accounts; PILOT had 0 orders ever and 0 positions. Deployed PRACTICE keys first and ran one PRACTICE-only
+  tick (all steps ok; PRACTICE set to margin 1× / no shorting; 15 Dec practice report sent to PRACTICE_REPORT_TO),
+  then added PILOT keys: first scheduled tick set PILOT to margin 1× / no shorting, "Pilot account clean" = true,
+  phase "before" (no orders until 17 Dec).
+- /api/tick now replies 202 immediately and runs the tick with `after()` (same 60 s budget), so a scheduler timeout
+  can't cut a tick short. `?wait=1` runs synchronously; `?book=X|P` limits a tick to one book.
+- The pilot Gmail is also a personal mailbox: unrelated mail is stored but masked on the public Inbox page and left out
+  of daily reports (count only); only pilot-related spam is moved to the Inbox.
