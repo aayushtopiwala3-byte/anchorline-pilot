@@ -8,7 +8,8 @@ import { ConfigSchema, PARAM_LABELS, fmtParam, ABSOLUTES, SECTORS, type ConfigKe
 import { createConfigVersion, currentConfig, kvGet, kvSet, audit } from "../store";
 import { sendMail, esc, footerHtml, footerText } from "../mail/send";
 import { answerQuestion } from "../ai/ask";
-import { addDays, etDate, etToUtc, fmtEt, fmtIst } from "../time";
+import { addDays, etDate, etParts, etToUtc, fmtEt, fmtIst, hhmmToMin } from "../time";
+import { getCalendar } from "../alpaca/data";
 
 type EmailRow = typeof schema.emailsIn.$inferSelect;
 
@@ -82,6 +83,67 @@ export const NON_KARTHIK_SIGNER = /(?:^|\n)\s*(?:[-—–]+\s*|regards,?\s*|than
 export const LOOSEN = /\b(all[- ]in|everything into|whole portfolio|entire portfolio|100%|raise the cap|bigger positions|more risk|hottest)\b/i;
 
 // ---------- apply changes ----------
+
+// ---------- deterministic date checks (never trust the model with calendars) ----------
+const DOW = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const dowOf = (d: string) => etParts(new Date(`${d}T17:00:00Z`)).dow.toLowerCase().slice(0, 3);
+/** A date the model put in the past (wrong year) is moved to the same month-day in the current year, or the next. */
+function fixYear(v: string, today: string) {
+  const m = v.match(/^(\d{4})(-\d{2}-\d{2})(.*)$/);
+  if (!m || v.slice(0, 10) >= addDays(today, -1)) return v;
+  const y = Number(today.slice(0, 4));
+  let d = `${y}${m[2]}`; if (d < today) d = `${y + 1}${m[2]}`;
+  return d + m[3];
+}
+/** Next date (today included) that falls on the named weekday. */
+function nextDow(name: string, today: string) {
+  for (let i = 0; i < 8; i++) { const d = addDays(today, i); if (dowOf(d) === name.slice(0, 3)) return d; }
+  return null;
+}
+export async function normalizeChanges(changes: EmailParse["changes"], text: string) {
+  const today = etDate(); const notes: string[] = [];
+  const cal = await getCalendar().catch(() => [] as { date: string; close: string }[]);
+  const closeMinus15 = (d: string) => { const c = cal.find((x) => x.date === d)?.close || "16:00"; const m = hhmmToMin(c) - 15; return etToUtc(d, `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`); };
+  const out = changes.map((c) => ({ ...c }));
+  for (const c of out) {
+    if (c.effective_from) { const f = fixYear(c.effective_from, today); if (f !== c.effective_from) notes.push(`corrected the year in a start time to ${f.slice(0, 10)}`); c.effective_from = f; }
+    if (typeof c.value === "string" && ["flatten_all_by", "paused_until", "paused_from", "pilot_end_date"].includes(c.param)) {
+      const f = fixYear(c.value, today); if (f !== c.value) notes.push(`read the date for ${PARAM_LABELS[c.param as ConfigKey] ?? c.param} as ${f.slice(0, 10)} (the current year)`); c.value = f;
+    }
+    // close-out deadline: never later than 15 minutes before that day's close, so exits can fill
+    if (c.param === "flatten_all_by" && typeof c.value === "string") {
+      const d = etDate(new Date(c.value)); const cap = closeMinus15(d);
+      if (new Date(c.value) > cap) c.value = cap.toISOString();
+      if (new Date(c.value) < new Date()) { notes.push("the close-out time was already past; not applied"); c.param = "__past_flatten__"; }
+    }
+  }
+  // a pause that starts later is a window inside the conditions (paused_from/paused_until), not a future version —
+  // otherwise a later email built on the current conditions would silently drop the pending pause
+  const pause = out.find((c) => c.param === "trading_paused" && c.value === true);
+  if (pause) {
+    let from = pause.effective_from && new Date(pause.effective_from) > new Date() ? pause.effective_from : null;
+    pause.effective_from = null;
+    let untilC = out.find((c) => c.param === "paused_until");
+    // the email names a weekday: make sure the pause covers it; if wording and dates disagree, cover both and ask
+    const named = DOW.find((d) => new RegExp(`\\b${d}\\b`, "i").test(text));
+    const namedDate = named ? nextDow(named, today) : null;
+    if (namedDate) {
+      const s0 = etToUtc(namedDate, "00:00"), e0 = etToUtc(namedDate, "23:59");
+      const curFrom = from ? new Date(from) : new Date(); const curUntil = untilC && typeof untilC.value === "string" ? new Date(untilC.value) : null;
+      if (untilC && curUntil && (curFrom > s0 || curUntil < e0)) {
+        const nf = curFrom < s0 ? curFrom : s0; const nu = curUntil > e0 ? curUntil : e0;
+        from = nf > new Date() ? nf.toISOString() : null;
+        untilC.value = nu.toISOString();
+        notes.push(`your email says "${named!.charAt(0).toUpperCase() + named!.slice(1)}" (${namedDate}) but the dates didn't match, so I paused the whole span to be safe — please confirm the exact day`);
+      }
+    }
+    if (from) out.push({ param: "paused_from", op: "set", value: from, applies_to_existing: null, effective_from: null, quote: pause.quote });
+    else if (!out.some((c) => c.param === "paused_from")) out.push({ param: "paused_from", op: "set", value: null, applies_to_existing: null, effective_from: null, quote: pause.quote });
+    if (!untilC) out.push({ param: "paused_until", op: "set", value: null, applies_to_existing: null, effective_from: null, quote: pause.quote });
+  }
+  return { changes: out.filter((c) => c.param !== "__past_flatten__"), notes };
+}
+
 function applyChanges(cfg: PilotConfig, changes: EmailParse["changes"], text: string) {
   const next: Record<string, unknown> = { ...cfg };
   const applied: { param: string; before: unknown; after: unknown; quote: string; existing: boolean | null; effective: string | null }[] = [];
@@ -102,6 +164,7 @@ function applyChanges(cfg: PilotConfig, changes: EmailParse["changes"], text: st
     }
     if (key === "pilot_end_date" && typeof after === "string") after = after.slice(0, 10);
     if (typeof before === "number" && typeof after === "string") after = Number(after);
+    if (JSON.stringify(before ?? null) === JSON.stringify(after ?? null)) continue; // no-op
     next[key] = after;
     applied.push({ param: key, before, after, quote: c.quote, existing: c.applies_to_existing, effective: c.effective_from });
   }
@@ -234,7 +297,8 @@ async function processOne(e: EmailRow): Promise<string> {
         { param: "entry_threshold_full", op: "set", value: Math.min(95, c.entry_threshold_full + 5), applies_to_existing: false, effective_from: null, quote: text.slice(0, 120) },
         { param: "entry_threshold_half", op: "set", value: Math.min(95, c.entry_threshold_half + 5), applies_to_existing: false, effective_from: null, quote: text.slice(0, 120) },
       ];
-      const { next, applied, rejected } = applyChanges(c, conservative.map((x) => ({ ...x, quote: x.quote.slice(0, 40) })), text);
+      const nc = await normalizeChanges(conservative, text);
+      const { next, applied, rejected } = applyChanges(c, nc.changes.map((x) => ({ ...x, quote: x.quote.slice(0, 40) })), text);
       const version = applied.length ? await createConfigVersion(next, { summary: `Conservative reading of an ambiguous email ("${text.slice(0, 80)}") — awaiting confirmation`, sourceEmailId: e.id, changes: applied, actor: "karthik_email" }) : null;
       const effect = await effectOnPositions(next, applied);
       const html = ackHtml(e, `I received your email but couldn't map it to an exact condition with confidence, so I've applied the <b>most conservative reading</b> now (smaller new positions and a higher bar for new trades). <b>Please confirm or tell me the exact change</b> — e.g. "max 5% per stock" or "pause new trades until Friday".`, applied, rejected, new Date(), version, effect);
@@ -242,7 +306,8 @@ async function processOne(e: EmailRow): Promise<string> {
       await set({ ...base, kind: "condition_change_ambiguous", status: "processed", actionSummary: `Ambiguous → conservative reading applied as v${version}; confirmation requested.`, repliedAt: new Date() });
       return `ambiguous ${e.id}`;
     }
-    const { next, applied, rejected } = applyChanges(cfgRow.params, parsed.changes, `${e.subject}\n${text}`);
+    const norm = await normalizeChanges(parsed.changes, `${e.subject}\n${text}`);
+    const { next, applied, rejected } = applyChanges(cfgRow.params, norm.changes, `${e.subject}\n${text}`);
     for (const u of parsed.unsupported) rejected.push({ request: u.quote || u.request, why: "not a condition the system can change" });
     let version: number | null = null; let effective = new Date();
     if (applied.length) {
@@ -253,12 +318,12 @@ async function processOne(e: EmailRow): Promise<string> {
       const exitTickers = applied.filter((a) => a.param === "blocked_tickers" && a.existing).flatMap((a) => a.after as string[]);
       if (exitTickers.length) { const cur = (await kvGet<string[]>("force_exit"))?.value || []; await kvSet("force_exit", [...new Set([...cur, ...exitTickers])]); }
     }
-    let extra = "";
+    let extra = norm.notes.length ? `<p><b>Please check:</b> I ${norm.notes.map(esc).join("; ")}.</p>` : "";
     if (parsed.questions.length) { const a = await answerQuestion(parsed.questions.join(" "), "email"); extra = `<p><b>Your question:</b> ${esc(parsed.questions.join(" "))}</p><p>${esc(a.answer).replace(/\n/g, "<br/>")}</p>`; }
     const effect = applied.length ? await effectOnPositions(next, applied) : "";
     const intro = applied.length ? `Understood — I've updated the pilot conditions as below. This applies to both the Practice and Pilot books from the effective time.` : `I read your email but couldn't apply any change from it.`;
     const html = ackHtml(e, intro, applied, rejected, effective, version, effect, extra);
-    await reply(e, "ack", html, `${intro}\n${applied.map((a) => `- ${PARAM_LABELS[a.param as ConfigKey]}: ${fmtParam(a.before)} → ${fmtParam(a.after)} ("${a.quote}")`).join("\n")}\nEffective ${fmtIst(effective)} / ${fmtEt(effective)}${version ? ` (conditions v${version})` : ""}.\n${effect}${rejected.length ? `\nNot applied: ${rejected.map((r) => `"${r.request}" (${r.why})`).join("; ")}` : ""}`);
+    await reply(e, "ack", html, `${intro}\n${applied.map((a) => `- ${PARAM_LABELS[a.param as ConfigKey]}: ${fmtParam(a.before)} → ${fmtParam(a.after)} ("${a.quote}")`).join("\n")}\nEffective ${fmtIst(effective)} / ${fmtEt(effective)}${version ? ` (conditions v${version})` : ""}.\n${effect}${rejected.length ? `\nNot applied: ${rejected.map((r) => `"${r.request}" (${r.why})`).join("; ")}` : ""}${norm.notes.length ? `\nPlease check: I ${norm.notes.join("; ")}.` : ""}`);
     await set({ ...base, kind: "condition_change", status: "processed", actionSummary: applied.length ? `Applied as conditions v${version}: ${applied.map((a) => `${a.param} ${fmtParam(a.before)}→${fmtParam(a.after)}`).join(", ")}. Ack sent.` : "No change could be applied; reply sent.", repliedAt: new Date() });
     return `applied ${e.id}`;
   }

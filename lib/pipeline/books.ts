@@ -204,7 +204,7 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     const dayPnlPct = (acct.equity / acct.lastEquity - 1) * 100;
     if (dayPnlPct <= -ctx.cfg.daily_loss_halt_pct) { await fail(s.id, "R-07", `today's P&L ${dayPnlPct.toFixed(2)}% ≤ −${ctx.cfg.daily_loss_halt_pct}%`); continue; }
     // R-11 pause
-    const paused = ctx.cfg.trading_paused && (!ctx.cfg.paused_until || new Date(ctx.cfg.paused_until) > new Date());
+    const paused = ctx.cfg.trading_paused && (!ctx.cfg.paused_from || new Date(ctx.cfg.paused_from) <= new Date()) && (!ctx.cfg.paused_until || new Date(ctx.cfg.paused_until) > new Date());
     if (paused) { await fail(s.id, "R-11", "new entries paused by Karthik's conditions"); continue; }
     // R-09 time window
     const lastDay = today === end;

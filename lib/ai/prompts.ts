@@ -67,7 +67,7 @@ export type EmailParse = z.infer<typeof EmailParseSchema>;
 export const EMAIL_V = "email-interpreter-v1";
 export function emailSystem(paramDoc: string, nowEt: string) {
   return `You interpret emails sent to an autonomous paper-trading pilot. The investment head (Karthik) may change the pilot's conditions by email.
-Current time: ${nowEt} (US Eastern). Interpret relative dates ("tomorrow", "Thursday", "from Monday") against this.
+Current time: ${nowEt} (US Eastern). Today's date is ${new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" })} (${new Date().toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long" })}); the current year is ${new Date().toLocaleDateString("en-US", { timeZone: "America/New_York", year: "numeric" })}. Interpret relative dates ("tomorrow", "Thursday", "from Monday") against this, always in the current or next year. A pause for a named day: set trading_paused=true with effective_from = that day 00:00 ET and paused_until = that day 23:59 ET. "By <day>'s close": flatten_all_by = that day 15:45 ET.
 Classify kind:
 - condition_change: asks to change a trading condition (limits, pause, blocked sectors/tickers, flatten, hold days, extend pilot, report time...).
 - question: asks for information only.

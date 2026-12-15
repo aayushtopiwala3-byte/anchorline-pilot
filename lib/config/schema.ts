@@ -25,6 +25,7 @@ export const ConfigSchema = z.object({
   blocked_event_types: z.array(z.string()),
   blocked_sources: z.array(z.string()),
   trading_paused: z.boolean(),
+  paused_from: z.string().nullable().default(null), // ISO; null = from now
   paused_until: z.string().nullable(), // ISO; null = until resumed
   no_new_entries_after_et: z.string().regex(/^\d{2}:\d{2}$/),
   flatten_all_by: z.string().nullable(), // ISO
@@ -66,6 +67,7 @@ export function defaultConfig(pilotEnd: string): PilotConfig {
     blocked_event_types: [],
     blocked_sources: [],
     trading_paused: false,
+    paused_from: null,
     paused_until: null,
     no_new_entries_after_et: "15:00",
     flatten_all_by: null,
@@ -112,6 +114,7 @@ export const PARAM_LABELS: Record<ConfigKey, string> = {
   blocked_event_types: "Blocked event types",
   blocked_sources: "Blocked sources",
   trading_paused: "New entries paused",
+  paused_from: "Paused from",
   paused_until: "Paused until",
   no_new_entries_after_et: "No new entries after (ET)",
   flatten_all_by: "Close everything by",

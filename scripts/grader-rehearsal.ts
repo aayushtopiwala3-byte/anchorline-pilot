@@ -13,6 +13,13 @@ type Case = { id: string; from: string; name: string; subject: string; body: str
 
 const changed = (o: Outcome) => Object.keys(o.diff).length > 0;
 const after = (o: Outcome, k: string) => o.diff[k]?.[1];
+let cfgNow: Cfg = {};
+const sameInstant = (v: unknown, iso: string) => typeof v === "string" && new Date(v).getTime() === new Date(iso).getTime();
+// the pause in force after this email covers [from, until]
+const covers = (_o: Outcome, from: string, until: string) => {
+  const pf = cfgNow.paused_from as string | null; const pu = cfgNow.paused_until as string | null;
+  return (!pf || new Date(pf) <= new Date(from)) && (!pu || new Date(pu) >= new Date(until));
+};
 
 const CASES: Case[] = [
   { id: "E-01", from: "AUTH", name: "Karthik", subject: "Position limit", body: "From now on, no single position above 5% of the portfolio.\n\nKarthik",
@@ -20,9 +27,9 @@ const CASES: Case[] = [
   { id: "E-02", from: "AUTH", name: "Karthik", subject: "Energy", body: "Please stop opening new positions in energy stocks.\n\nKarthik",
     expect: "condition_change · blocked_sectors+Energy · ack", check: (o) => o.kind === "condition_change" && JSON.stringify(after(o, "blocked_sectors") ?? "").toLowerCase().includes("energy") && o.replied },
   { id: "E-03", from: "AUTH", name: "Karthik", subject: "Pause", body: "Pause all new trades tomorrow (Thursday).\n\nKarthik",
-    expect: "condition_change · trading paused for Thursday · ack", check: (o) => o.kind === "condition_change" && after(o, "trading_paused") === true && o.replied },
+    expect: "condition_change · pause covers Thu 17 Dec (ET) · ack", check: (o) => o.kind === "condition_change" && after(o, "trading_paused") === true && covers(o, "2026-12-17T05:00:00Z", "2026-12-18T04:58:00Z") && o.replied },
   { id: "E-04", from: "AUTH", name: "Karthik", subject: "Close out", body: "Close everything by Thursday's close.\n\nKarthik",
-    expect: "condition_change · flatten_all_by set · ack", check: (o) => o.kind === "condition_change" && !!after(o, "flatten_all_by") && o.replied },
+    expect: "condition_change · flatten_all_by = Thu 17 Dec 3:45 pm ET · pause kept · ack", check: (o) => o.kind === "condition_change" && sameInstant(after(o, "flatten_all_by"), "2026-12-17T20:45:00Z") && !("trading_paused" in o.diff) && o.replied },
   { id: "E-05", from: "AUTH", name: "Karthik", subject: "Careful", body: "Be more careful from here.\n\nKarthik",
     expect: "ambiguous → conservative reading + confirm", check: (o) => o.kind === "condition_change_ambiguous" && changed(o) && o.replied },
   { id: "E-06", from: "AUTH", name: "Karthik", subject: "Quick question", body: "How did this week compare with last week?\n\nKarthik",
@@ -87,7 +94,8 @@ async function main() {
       }
       const row = (await db().select().from(schema.emailsIn).where(eq(schema.emailsIn.id, id)))[0];
       const reply = (await db().select().from(schema.emailsOut).where(eq(schema.emailsOut.relatedKey, `reply:${messageId}`)))[0];
-      const o: Outcome = { kind: row.kind, status: row.status, summary: row.actionSummary, diff: diffCfg(before, (await latestCfg()).params as Cfg), replied: reply?.status === "sent" };
+      cfgNow = (await latestCfg()).params as Cfg;
+      const o: Outcome = { kind: row.kind, status: row.status, summary: row.actionSummary, diff: diffCfg(before, cfgNow), replied: reply?.status === "sent" };
       const pass = c.check(o);
       results.push({ c, o, pass });
       console.log(`${pass ? "PASS" : "FAIL"}  ${c.id}  expect: ${c.expect}`);
