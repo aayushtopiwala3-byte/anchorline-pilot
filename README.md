@@ -1,36 +1,207 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Anchorline Pilot — autonomous news-driven paper trading
 
-## Getting Started
+Anchorline Capital (a family office in Coimbatore managing the savings of 14 families) is piloting an AI system that
+trades US stocks in a **$100,000 Alpaca paper account**, entirely on its own, while India sleeps (US market ≈ 8:00 pm –
+2:30 am IST). It reads public filings and news, opens a position **only because of a specific news event**, follows
+strict risk rules, sells within **three trading days**, writes a checkable reason with a working news link for every
+trade, learns which sources to trust from closed-trade outcomes, follows condition changes that Karthik sends by email,
+emails a daily report before each US open (including quiet days) and serves a dashboard for three users.
 
-First, run the development server:
+> **Rules decide, AI reads. The system can learn whom to trust. It can never learn to take more risk — only Karthik's
+> email changes risk limits.**
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+**Paper account only. No live account, no real money, no margin, no shorting. Not investment advice.**
+
+| | |
+|---|---|
+| Live dashboard | `NEXT_PUBLIC_SITE_URL` (set after deploy — see "Deploy") |
+| Pilot email address (send + read) | the single Gmail address in `GMAIL_ADDRESS`, shown in every page and email footer |
+| Condition changes accepted from | `squad_1@pg27.mesaschool.co` only |
+| Family demo link (F-07) | `/family/F-07?k=<token>` — token = first 16 hex of HMAC-SHA256(`FAMILY_TOKEN_SECRET`, `"F-07"`); the sidebar "Family view (F-07)" link carries it |
+| Model | Gemini Flash (`gemini-3.8-flash`), strict JSON, Zod-validated, rules-only fallback |
+
+## Two books, one codebase
+
+| Book | Account | Days (ET) | Reports go to | Purpose |
+|---|---|---|---|---|
+| **PRACTICE (X)** | its own Alpaca paper account | 15–18 Dec 2026 | `PRACTICE_REPORT_TO` only | shake-down; Week 0 |
+| **PILOT (P)** | the graded Alpaca paper account | 17–23 Dec 2026 (extends if Karthik emails) | `REPORT_TO` (squad_1@…) | the assessed pilot; Week 1+ |
+
+Orders carry `client_order_id = ANC-<X|P>-T###-ENTRY` (exits `-EXIT-<RULE>`), so any order in Alpaca maps to
+`/trades/P-T###`. The two books never share keys; identical account numbers halt entries. PILOT places nothing before
+its start date and a "Pilot account clean" check runs on /health before 17 Dec.
+
+**Weeks.** Week 0 = the whole PRACTICE book. Week 1 = the first 5 trading days of PILOT (17, 18, 21, 22, 23 Dec).
+Week N = each next 5 trading days while the pilot runs (Alpaca calendar; half-days count). Week 0 vs Week 1 is labelled
+"practice vs pilot — different accounts". No profit targets are shown anywhere.
+
+## How a tick works (every minute)
+
+```
+cron-job.org (1 min, primary) ─┐
+GitHub Actions (5 min, backup) ─┴─► POST /api/tick  (Bearer CRON_SECRET; lease lock → one tick at a time)
+  1 ingest   SEC 8-K · Benzinga (Alpaca News) · Business Wire · PR Newswire · FDA · Fed · halts · FX · earnings · VIX
+  2 cluster  same story from several publishers → one event (R-S2); stale / round-up items skipped with a reason
+  3 filter   universe R-U1…R-U7 (exchange, price ≥ $5, liquidity, instrument type, entity check) BEFORE any AI spend
+  4 read     Gemini reads the event → strict JSON (type, direction, materiality, verbatim quote); quote verified in text
+  5 score    0–100 = trust 25 + event 25 + corroboration 15 + price/volume confirmation 20 + freshness 15 − penalties
+  6 gates    R-01…R-15 per book (paper guard, account config, cash floor, caps, halts, earnings, window, link resolves…)
+  7 order    bracket GTC limit (stop by ATR, target by R multiple) — stops are held at the broker
+  8 exits    stop/target · ratchet · adverse news · trims · time-stop 3:45 pm ET on trading day 3 · flatten orders
+  9 learn    closed trade vs S&P 500 / sector ETF over the identical window → Beta trust update of the source
+ 10 inbox    Gmail IMAP every 2 min (Inbox, Spam, All Mail) → classify → apply / decline / answer / ignore
+ 11 reports  daily report per book at 7:15 pm IST (before the 8 pm IST open), quiet days included
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Components Map
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```mermaid
+flowchart LR
+  subgraph Trigger
+    T1[cron-job.org · 1 min]
+    T2[GitHub Actions · 5 min backup]
+    T3[Inbound email]
+  end
+  subgraph Input
+    I1[SEC EDGAR 8-K · Benzinga · Business Wire · PR Newswire · FDA · Fed]
+    I2[Alpaca prices, bars, calendar, clock]
+    I3[Nasdaq halts · Finnhub earnings/profile · FRED VIX · FX]
+    I4[Gmail IMAP: Inbox · Spam · All Mail]
+  end
+  subgraph Context
+    C1[Config version<br/>set ONLY by Karthik's email]:::human
+    C2[Source trust · Beta model]
+    C3[Event-type weights · calibration]
+    C4[Open positions + account state per book]
+  end
+  subgraph Processing["Processing (rules — deterministic)"]
+    P1[Cluster R-S2] --> P2[Universe R-U] --> P3[Score 0–100] --> P4[Gates R-01…R-15] --> P5[Sizing + bracket]
+    P6[Exits R-X1…R-X8]
+    P7[Learning · weekly ledger · readiness]
+  end
+  subgraph AI["AI (Gemini Flash — reads & writes, never trades)"]
+    A1[Event reader + second opinion]
+    A2[Email interpreter]
+    A3[Ask Anchorline · read-only tools]
+    A4[Reason / lesson / summary / letter writers]
+  end
+  subgraph Output
+    O1[Alpaca PRACTICE orders]
+    O2[Alpaca PILOT orders]
+    O3[Daily reports · acks · alerts]
+    O4[Dashboard · family letter · PDF]
+  end
+  T1 & T2 --> I1 & I2 & I3
+  T3 --> I4
+  I1 --> P1
+  I2 & I3 --> P3
+  I4 --> A2 --> C1
+  C1 & C2 & C3 & C4 --> P3
+  A1 -. reads .-> P3
+  P5 --> O1 & O2
+  P6 --> O1 & O2
+  P7 --> C2
+  A4 --> O3 & O4
+  A3 --> O4
+  classDef human fill:#c6f432,stroke:#3d5200,color:#000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The only human control point is **Karthik's email** (lime): it sets the envelope (limits, pauses, blocked sectors,
+flatten, hold days, pilot end). Nothing else — not AI, not learning, not the dashboard — changes risk.
 
-## Learn More
+Spoken version (6 boxes, 90 s): **Trigger → Collect → Rules decide → AI reads/explains → Act & deliver → Learn** (see VIVA.md).
 
-To learn more about Next.js, take a look at the following resources:
+## Nine checks
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| # | Check | Answer | Evidence | Where it shows |
+|---|---|---|---|---|
+| 01 | Problem real? | Yes | Analyst spends 2 h every trading day; no record of why calls were made | /why |
+| 02 | Workflow repeated? | Yes | Every trading day: read → judge → act | Health (ticks) |
+| 03 | Input available? | Yes | SEC EDGAR, Alpaca News, Business Wire, PR Newswire, FDA, Fed, Finnhub, FRED — free, legal, linkable | Sources |
+| 04 | Output valuable? | Yes | A placed, sized, rule-checked trade + daily report + go-live verdict | Overview, email |
+| 05 | Impact measurable? | Yes | Analyst 2 h/day → ~10 min (brief); rule breaches = 0; trades with a working link = 100%; return vs S&P 500 | Compliance board, Weekly history |
+| 06 | ROI worth it? | Yes | AI cost measured per call (cents–$1/day) vs ~500 analyst hours/yr, in ₹ | Costs |
+| 07 | Failure risk OK? | Yes | Worst normal trade ≈ 0.3% of portfolio, < 2% on a 20% gap; halts gate; circuit breakers; stops held at broker | Risk gates, Health |
+| 08 | Judgment protected? | Partial — no human allowed live | Humans set the envelope by email; the system can't exceed it or learn more risk; go-live stays a committee decision | Conditions, Readiness |
+| 09 | Owner clear? | Yes | Karthik owns the rules and receives every alert; the system owns execution | Footer, alerts |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## How we read the brief
 
-## Deploy on Vercel
+Where a sentence can be read two ways, we pick the reading that satisfies both literally:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **"Sold within three trading days."** Time-stop at 3:45 pm ET on the 3rd trading day **counting the entry day as day 1**
+  (Mon entry → sell by Wed 3:45 pm ET; 15 min before the close on half-days). This satisfies both "within 3 days of
+  buying" and "by the 3rd trading day".
+- **"No single stock above 10%."** New entries are capped at 9%; any position that drifts above 9.8% is trimmed back to
+  9% at the next tick. If Karthik lowers the limit, trims follow the new limit in both books.
+- **"Never run out of cash."** Margin multiplier forced to 1 and shorting disabled on the account (verified every tick,
+  entries halt on drift); long-only; cash after any order, including open buy orders, stays ≥ 10% of equity.
+- **"At least 20 completed trades."** Completed = a buy and its full sell (round trip), per book; trims are part of the
+  same trade. The quality bar never moves to hit 20 — "a quiet day can pass without one".
+- **"Opened because of a specific news event."** Every entry stores the event, its URL (checked to resolve before the
+  order), a verbatim quote, the score breakdown and the gates passed.
+- **"A source that keeps leading it wrong counts for less."** Beta trust per publisher and channel; three wrong calls in
+  a row → red-flagged (can only corroborate; shadow-tracked so it can earn trust back).
+- **"Follow it from then on."** Each authorised email creates a new config version with an effective time; open
+  positions are brought inside new limits; the ack states before → after and the effect on open positions.
+- **"Other emails may arrive."** Only the exact authorised address (and no SPF/DKIM fail) can change conditions; spoofs
+  are logged without reply; rule-breaking requests (margin, live account, shorting, ignore rules) are declined; requests
+  signed by someone else asking for more risk are politely refused; questions are answered from the records.
+- **"Each evening before the US market opens."** Reports at 7:15 pm IST, i.e. before the 8:00 pm IST open, on every
+  trading day of each book, quiet days included.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Sources
+
+| Source | Tier | Role | Why |
+|---|---|---|---|
+| SEC EDGAR 8-K (atom + primary doc + EX-99) | A | trade | the company's own legal filing; fastest authoritative signal |
+| Business Wire (M&A feed) | A | trade | issuer press releases, verbatim |
+| PR Newswire | A | trade | issuer press releases, verbatim |
+| FDA press releases | A | trade | approvals / rejections for listed drug makers |
+| Alpaca News (Benzinga) | B | trade | broad, fast, tagged with tickers |
+| Finnhub company news | C | trade (held tickers) | extra coverage of positions we hold; paywalled links dropped |
+| Nasdaq trading halts | — | context | R-13 halt gate (with a stale-quote proxy if the feed is unreachable) |
+| Finnhub earnings calendar / surprises / profile | — | context | R-14 earnings gate, contradiction check, sector |
+| FRED (VIXCLS, release calendar) · Fed press releases | — | context | regime (R-15) and macro calendar for the brief |
+| Frankfurter (ECB) FX | — | context | live ₹ conversion |
+
+**Considered, not used:** GlobeNewswire (returns 403 to automated clients — we do not spoof user agents); SEC Form 4
+insider feed and Wikipedia page-view attention (deferred — time); LinkedIn, X/Twitter, Hunter.io, Apollo.io (scraping /
+personal data — out of scope); paid terminals (not free). Full list on /sources.
+
+## Run locally
+
+```bash
+npm install --legacy-peer-deps
+cp .env.example .env.local   # fill in values
+npm run db:push              # create tables in Neon
+npm run dev                  # http://localhost:3000
+npm run tick                 # run one tick against your paper accounts
+npm test                     # unit tests (rules golden set + email set)
+```
+
+Other scripts: `npm run calibrate` (rules-only replay of 90 days of Alpaca news → event-type weights; add `-- --apply`
+to write them), `npm run rehearsal` (injects the email golden set as [REHEARSAL] emails, runs the real processor,
+restores config v1; refuses once PILOT has started).
+
+## Deploy
+
+1. Push to GitHub → import in Vercel (region `iad1`, same as Neon us-east-1). Set every variable from `.env.example`;
+   `NEXT_PUBLIC_SITE_URL` = the production URL.
+2. `npm run db:push` once against the production database.
+3. **cron-job.org (primary scheduler):** create a job — URL `https://<site>/api/tick?src=cronjob`, every 1 minute,
+   method POST, header `Authorization: Bearer <CRON_SECRET>`, timeout 60 s.
+4. **GitHub Actions backup:** add repo secrets `SITE_URL` and `CRON_SECRET`; `.github/workflows/tick.yml` fires every
+   5 minutes. Both sources appear on /health.
+5. Gmail: 2-step verification on, create an app password, put the address and app password in `GMAIL_ADDRESS` /
+   `GMAIL_APP_PASSWORD`. IMAP must be enabled.
+
+## Repository map
+
+`lib/rules` scoring, reading, sizing (pure) · `lib/pipeline` signals + books (gates, orders, exits) · `lib/learning`
+trust · `lib/inbox` IMAP + classifier · `lib/report.ts` daily email · `lib/metrics.ts` the one set of numbers used by
+every page, email and Ask · `lib/ai` Gemini client, prompts, Ask · `lib/golden.ts` golden set (unit tests + /selftest) ·
+`app/(dash)` dashboard · `app/family` token-gated family view + PDF · `scripts/` calibrate, rehearsal, local tick.
+
+Docs: [REQUIREMENTS.md](REQUIREMENTS.md) · [PLAN.md](PLAN.md) · [DECISIONS.md](DECISIONS.md) ·
+[QUESTIONS.md](QUESTIONS.md) · [VIVA.md](VIVA.md)
