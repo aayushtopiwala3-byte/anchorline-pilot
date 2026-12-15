@@ -14,7 +14,7 @@ emails a daily report before each US open (including quiet days) and serves a da
 
 | | |
 |---|---|
-| Live dashboard | `NEXT_PUBLIC_SITE_URL` (set after deploy — see "Deploy") |
+| Live dashboard | https://anchorline-pilot-theta.vercel.app |
 | Pilot email address (send + read) | the single Gmail address in `GMAIL_ADDRESS`, shown in every page and email footer |
 | Condition changes accepted from | `squad_1@pg27.mesaschool.co` only |
 | Family demo link (F-07) | `/family/F-07?k=<token>` — token = first 16 hex of HMAC-SHA256(`FAMILY_TOKEN_SECRET`, `"F-07"`); the sidebar "Family view (F-07)" link carries it |
