@@ -32,6 +32,10 @@ describe("B-4 attention feed (Wikipedia)", () => {
 });
 
 describe("B-4 tightened after the 24 h replay", () => {
+  it("reads the price when a footnote follows it", () => {
+    const x = form4("P", "1", "0").replace("<value>12.5</value>", "<value>142.91</value> <footnoteId id=\"F2\"/>");
+    expect(parseForm4(x).price).toBe(142.91);
+  });
   it("token insider buys don't count (< 100 shares or < $10,000)", () => {
     const x = (sh: number, px: number) => form4("P", "1", "0").replace("<value>1000</value>", `<value>${sh}</value>`).replace("<value>12.5</value>", `<value>${px}</value>`);
     expect(parseForm4(x(43, 300)).buy).toBe(false);

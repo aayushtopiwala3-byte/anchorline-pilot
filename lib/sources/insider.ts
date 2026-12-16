@@ -16,7 +16,8 @@ const ua = () => ({ "User-Agent": secUserAgent(), "Accept-Encoding": "gzip, defl
 
 /** Pure: does this Form 4 XML contain an open-market purchase by an officer or director? */
 export function parseForm4(xml: string): { buy: boolean; filer: string; role: string; shares: number; price: number | null } {
-  const tag = (t: string, s = xml) => s.match(new RegExp(`<${t}>\\s*(?:<value>)?\\s*([^<]*?)\\s*(?:</value>)?\\s*</${t}>`, "i"))?.[1]?.trim() ?? "";
+  // <t><value>X</value>…</t> (a footnote may follow the value) or <t>X</t>
+  const tag = (t: string, s = xml) => (s.match(new RegExp(`<${t}>\\s*<value>\\s*([^<]*?)\\s*</value>`, "i")) ?? s.match(new RegExp(`<${t}>\\s*([^<]*?)\\s*</${t}>`, "i")))?.[1]?.trim() ?? "";
   const filer = tag("rptOwnerName");
   const isDir = /^(1|true)$/i.test(tag("isDirector"));
   const isOff = /^(1|true)$/i.test(tag("isOfficer"));
@@ -34,7 +35,7 @@ export function parseForm4(xml: string): { buy: boolean; filer: string; role: st
 }
 
 export async function insiderBuying(ticker: string, now = new Date()): Promise<InsiderResult | null> {
-  const key = `insider2:${ticker}`;
+  const key = `insider3:${ticker}`;
   const c = await kvGet<InsiderResult>(key);
   if (c && now.getTime() - new Date(c.updatedAt).getTime() < 6 * 3600_000) return c.value;
   try {
