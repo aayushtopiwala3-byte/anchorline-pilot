@@ -57,7 +57,7 @@ GitHub Actions (5 min, backup) ─┴─► POST /api/tick  (Bearer CRON_SECRET;
 
 ## Components Map
 
-Regenerated 16 Dec from the code (`lib/`, `app/`, `scripts/`). GitHub renders this diagram directly; a PNG copy for docs/ is still to be exported.
+Regenerated 16 Dec from the code (`lib/`, `app/`, `scripts/`). PNG: [docs/components-map.png](docs/components-map.png).
 
 ```mermaid
 flowchart LR
