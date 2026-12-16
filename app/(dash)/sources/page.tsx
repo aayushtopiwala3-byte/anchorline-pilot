@@ -7,6 +7,7 @@ import { PageHead, Card, Chip, TrustBar, Empty, ErrorBox } from "@/components/ui
 import { Spark } from "@/components/charts";
 import { ago } from "@/lib/fmt";
 import { fmtIst } from "@/lib/time";
+import { scoreFeeds } from "@/lib/sources/score-feeds";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   let data;
   try { data = await Promise.all([sourcesLedger(), getSourceHealth()]); } catch (e) { return <ErrorBox what="the source ledger" error={e} />; }
   const [{ rows, hist }, health] = data;
+  const feeds = await scoreFeeds().catch(() => []);
   const histBy = new Map<string, number[]>();
   for (const h of [...hist].reverse()) { const k = h.sourceKey ?? ""; histBy.set(k, [...(histBy.get(k) ?? []), h.after ?? 0]); }
   const tradeCh = CHANNELS.filter((c) => c.role === "trade");
@@ -90,6 +92,23 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </div>
+        </Card>
+        <Card title="Score feeds (optional)" sub="Insider buying and attention. While a feed is off, its points leave the maximum and scores are rescaled (scored out of 92 with both off).">
+          <div className="overflow-x-auto">
+            <table className="tbl-plain min-w-[560px]">
+              <thead><tr><th>Feed</th><th>Rule</th><th>Status</th><th>Checked (24 h replay)</th></tr></thead>
+              <tbody>
+                {feeds.map((f) => (
+                  <tr key={f.key}>
+                    <td className="font-medium">{f.name}</td>
+                    <td className="text-[12px] text-muted">{f.what}</td>
+                    <td className="text-[12px]"><Chip tone={f.on ? "good" : "warn"}>{f.status}</Chip></td>
+                    <td className="tnum text-[12px]">{f.lookups ? `${f.lookups} stocks looked up · ${f.hits} ${f.key === "insider" ? "buys" : "spikes"}` : "—"}</td>
+                  </tr>))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-2 text-[12px] text-muted">Built and checked on the last 24 h; left off because a working feed that finds nothing returns its points to the maximum — signals at or above the half bar fell from 4 to 1 with both on (DECISIONS.md, B-4).</div>
         </Card>
         </div>
         <div className="space-y-5">

@@ -5,17 +5,20 @@ import { quoteFound } from "../rules/read";
 import { RED_FLAGS, debateBand, type Band, type BearSide, type BullSide, type DebateOutcome } from "../rules/debate";
 
 /** V4 B-2 — two strict-JSON Gemini calls; quotes are checked against the source text here, never trusted. */
-const optText = (max: number) => z.string().max(max).nullish().transform((v) => v ?? ""); // a side with nothing to quote may send null
-const words60 = (s: string) => s.split(/\s+/).filter(Boolean).length <= 70; // ≤ 60 words asked; small slack for hyphenation
+// Over-long or missing fields are trimmed or blanked rather than rejected (an over-long answer failed twice even with the
+// retry). A trimmed quote is still verified word for word against the source, so nothing gets looser.
+const optText = (max: number) => z.string().nullish().transform((v) => (v ?? "").slice(0, max));
+const thesisText = z.string().nullish().transform((v) => (v ?? "").split(/\s+/).filter(Boolean).slice(0, 60).join(" "));
+const flagList = z.array(z.string()).nullish().transform((v) => (v ?? []).filter((f): f is (typeof RED_FLAGS)[number] => (RED_FLAGS as readonly string[]).includes(f)).slice(0, 5));
 
 export const BullSchema = z.object({
-  thesis: z.string().max(600).refine(words60, "thesis over 60 words"),
+  thesis: thesisText,
   catalyst_path: optText(400),
   supporting_quote: optText(600),
 });
 export const BearSchema = z.object({
-  thesis: z.string().max(600).refine(words60, "thesis over 60 words"),
-  red_flags: z.array(z.enum(RED_FLAGS)).max(5).nullish().transform((v) => v ?? []),
+  thesis: thesisText,
+  red_flags: flagList,
   invalidation_trigger: optText(400),
   supporting_quote: optText(600),
 });

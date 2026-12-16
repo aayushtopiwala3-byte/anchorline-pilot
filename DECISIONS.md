@@ -346,3 +346,9 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   (listTrades, getConditions, $0.0018) and "raise the limit to 20%" still refused. Also: the email reader's
   "unsupported" list now reads a missing field as blank (6 schema failures during the rehearsal). These two caused the
   9% AI-failure banner; the debate_bear nulls in that hour were from before the 17:3x fix.
+- 16 Dec, 18:31 IST, **AI failures 12/182 (6.6%) in the last hour.** 9 were already fixed at ~18:00 (6 email reader
+  "unsupported.request" missing, 3 Ask thought_signature) and age out of the window by ~19:00. The rest were the debate's
+  bear call: quotes over 600 characters (and one null quote from before the earlier fix). The one retry with the error
+  already existed but an over-long answer failed twice, so debate fields are now trimmed instead of rejected (thesis to
+  60 words, quote to 600 characters, unknown red-flag labels dropped). A trimmed quote is still verified word for word.
+  Also: both optional score feeds now show on Health and on Sources ("Score feeds" card), OFF with the reason.

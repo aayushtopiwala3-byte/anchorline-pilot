@@ -1,3 +1,4 @@
+import { scoreFeeds } from "./sources/score-feeds";
 // R9 visible health. Anything failing turns it red and shows a banner on every page.
 import { desc, eq, gte, sql, and, ne } from "drizzle-orm";
 import { PERSONAL_STATUS, personalNote } from "./inbox/privacy";
@@ -19,6 +20,10 @@ export async function healthSnapshot() {
   const items: HealthItem[] = [];
   const missing = missingEnv();
   items.push({ name: "Environment", ok: missing.length === 0, detail: missing.length ? `missing: ${missing.join(", ")}` : "all required variables set", severity: "red" });
+  // V4 B-4: the optional score feeds — shown so their state is never hidden
+  try {
+    for (const f of await scoreFeeds()) items.push({ name: `Score feed: ${f.name}`, ok: true, detail: `${f.status}${f.lookups ? ` · last check ${f.lookups} stocks, ${f.hits} ${f.key === "insider" ? "buys" : "spikes"}` : ""}`, severity: "amber" });
+  } catch { /* informational only */ }
   let lastTickAt: Date | null = null; let bySrc: Record<string, Date> = {};
   try {
     const ticks = await db().select().from(schema.ticks).orderBy(desc(schema.ticks.startedAt)).limit(200);

@@ -53,3 +53,13 @@ describe("B-2 debate schema", () => {
     expect(r.success && r.data.supporting_quote).toBe("");
   });
 });
+
+describe("B-2 tolerant schema (live failures 16 Dec)", () => {
+  it("trims an over-long quote and thesis, drops unknown flags, never rejects", async () => {
+    const { BearSchema } = await import("../lib/ai/debate");
+    const r = BearSchema.safeParse({ thesis: Array(80).fill("w").join(" "), red_flags: ["dilution_or_offering", "made_up"], invalidation_trigger: null, supporting_quote: "q".repeat(900) });
+    expect(r.success).toBe(true);
+    if (r.success) { expect(r.data.supporting_quote.length).toBe(600); expect(r.data.thesis.split(" ").length).toBe(60); expect(r.data.red_flags).toEqual(["dilution_or_offering"]); }
+  });
+});
+
