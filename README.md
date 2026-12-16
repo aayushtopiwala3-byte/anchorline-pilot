@@ -26,14 +26,14 @@ emails a daily report before each US open (including quiet days) and serves a da
 
 | Book | Account | Days (ET) | Reports go to | Purpose |
 |---|---|---|---|---|
-| **PRACTICE (X)** | its own Alpaca paper account | 15–18 Dec 2026 | `PRACTICE_REPORT_TO` only | shake-down; Week 0 |
-| **PILOT (P)** | the graded Alpaca paper account | 17–23 Dec 2026 (extends if Karthik emails) | `REPORT_TO` (squad_1@…) | the assessed pilot; Week 1+ |
+| **PRACTICE (X)** | its own Alpaca paper account | 15–16 Dec 2026 | `PRACTICE_REPORT_TO` only | shake-down; Week 0 |
+| **PILOT (P)** | the graded Alpaca paper account | 16–18 Dec 2026 (extends if Karthik emails) | `REPORT_TO` (squad_1@…) | the assessed pilot; Week 1+ |
 
 Orders carry `client_order_id = ANC-<X|P>-T###-ENTRY` (exits `-EXIT-<RULE>`), so any order in Alpaca maps to
 `/trades/P-T###`. The two books never share keys; identical account numbers halt entries. PILOT places nothing before
-its start date and a "Pilot account clean" check runs on /health before 17 Dec.
+its start date and a "Pilot account clean" check ran on /health before it started (16 Dec).
 
-**Weeks.** Week 0 = the whole PRACTICE book. Week 1 = the first 5 trading days of PILOT (17, 18, 21, 22, 23 Dec).
+**Weeks.** Week 0 = the whole PRACTICE book (15–16 Dec). Week 1 = PILOT 16–18 Dec (grows to 5 trading days if Karthik extends it).
 Week N = each next 5 trading days while the pilot runs (Alpaca calendar; half-days count). Week 0 vs Week 1 is labelled
 "practice vs pilot — different accounts". No profit targets are shown anywhere.
 
@@ -138,6 +138,10 @@ Spoken version (6 boxes, 90 s): **Trigger → Collect → Rules decide → AI re
 
 Where a sentence can be read two ways, we pick the reading that satisfies both literally:
 
+- **Test window.** The brief's test window is 14–18 Dec 2026 (only the submission deadline moved). The system went live on
+  15 Dec (PRACTICE book, its own paper account) and the graded PILOT book trades from the 16 Dec open to the 18 Dec
+  close (no new entries after 1:00 pm ET on 18 Dec; flat by 3:45 pm ET). Karthik can extend the pilot end by email.
+
 - **"Sold within three trading days."** Time-stop at 3:45 pm ET on the 3rd trading day **counting the entry day as day 1**
   (Mon entry → sell by Wed 3:45 pm ET; 15 min before the close on half-days). This satisfies both "within 3 days of
   buying" and "by the 3rd trading day".
@@ -169,9 +173,9 @@ Where a sentence can be read two ways, we pick the reading that satisfies both l
 ## How it decides — details (V2–V4)
 
 ### Books and weeks
-Two books on two different Alpaca paper accounts: **PRACTICE (X)** 15–18 Dec and **PILOT (P)** 17–23 Dec (the graded
+Two books on two different Alpaca paper accounts: **PRACTICE (X)** 15–16 Dec and **PILOT (P)** 16–18 Dec (the graded
 account). Every book checks its account number starts with "PA" (R-01b) and that the two books use different
-accounts; PILOT places nothing before 17 Dec. Week 0 = the whole PRACTICE book; Week 1 = the first 5 trading days of
+accounts; PILOT placed nothing before 16 Dec. Week 0 = the whole PRACTICE book; Week 1 = the first 5 trading days of
 PILOT; Week N = each next 5 trading days. /weeks has a book filter and a week selector; CSV at /api/export/weeks.
 
 ### Score out of what's available

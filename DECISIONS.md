@@ -356,3 +356,16 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   priced, e.g. PLTR director 850,100 sh at $144.61, HOOD director 222,000 sh at $67.31); attention ok 192 (3 spikes);
   458 signals, at/above 60: 6 → 2 with both feeds on (JBL 82.8 → 76.2 stays; IRDM, QBTS, KRYS, HRMY, GRAL drop under).
   Same conclusion: both stay OFF.
+- 16 Dec, 19:02 IST, **Books aligned to the brief's test window (14–18 Dec)** — on the user's instruction (only the
+  submission deadline moved). PILOT 16 → 18 Dec (trades from tonight's 8:00 pm IST open), PRACTICE 15 → 16 Dec.
+  Vercel production env PILOT_START_DATE=2026-12-16, PILOT_END_DATE=2026-12-18, PRACTICE_END_DATE=2026-12-16; books
+  table updated; config v3 sets pilot_end_date 2026-12-18 ("aligned to the brief's test window (14–18 Dec)"), still
+  extendable by Karthik's email (scripts/align-window.ts). The "Pilot account clean" check only ever ran in the
+  "before" phase and never blocked entries; with the start moved to today it stops (it last read 0 orders, 0 positions).
+  Every other guard unchanged: paper URL, PA prefix, margin ×1, no shorting, separate accounts. Checked with the real
+  functions: PILOT flat by Fri 18 Dec 3:45 pm ET (R-X7); no entries after 1:00 pm ET on 18 Dec (R-09 last day);
+  every sell-by capped at 18 Dec 3:45 pm ET (R-10). PRACTICE now ends tonight: no entries after 1:00 pm ET
+  (11:30 pm IST), flat by 3:45 pm ET (2:15 am IST). Weekly history: Week 0 = PRACTICE 15–16 Dec, Week 1 = PILOT
+  16–18 Dec. Tonight's 7:15 pm PILOT report is "Pilot day 1 — trading starts at tonight's open" (overnight read, top
+  candidates, conditions in force) to REPORT_TO. B-6 rehearsal not run again tonight (it now refuses once PILOT has
+  started; it passed 13/13 at 17:58).

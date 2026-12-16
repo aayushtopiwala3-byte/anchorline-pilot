@@ -88,7 +88,9 @@ export async function buildReport(b: Book, date: string, kind: "report" | "wrap"
   const label = b.id === "P" ? "[Anchorline Pilot]" : "[Anchorline PRACTICE]";
   const dayLabel = fmtDay(date);
   const quiet = !bought.length && !sold.length;
-  const subject = kind === "wrap"
+  // Pilot day 1 (book moved to 16–18 Dec to match the brief's test window): the first report goes out before any trade
+  const dayOne = kind === "report" && b.id === "P" && date === b.startDate && !bought.length && s.completedCount === 0;
+  const subject = dayOne ? `${label} Pilot day 1 — trading starts at tonight's open · ${dayLabel}` : kind === "wrap"
     ? `${label} Final wrap · ${b.name} book ${b.startDate} → ${bookEnd(b, cfg)} · ${s.completedCount} completed trades · ${usd(s.pnl, 0)} (${pct(s.pnlPct)})`
     : `${label} Daily report · ${dayLabel} · ${quiet ? "No trades — reason inside" : `${bought.length} bought · ${sold.length} sold · ${chg >= 0 ? "+" : "−"}${usd(Math.abs(chg), 0).replace("$", "$")} (${pct(chgPct)})`}`;
 
@@ -146,6 +148,15 @@ export async function buildReport(b: Book, date: string, kind: "report" | "wrap"
   if (b.id === "X") parts.push(`<p style="color:#7a5b00"><b>Practice book</b> — its own paper account, not the graded pilot account.</p>`);
   parts.push(`<p>Good evening Karthik — here is ${kind === "wrap" ? "the final wrap" : "tonight's report"} for the <b>${b.name}</b> book (${dayLabel}).</p>`);
   if (aiOk) parts.push(`<p style="background:#f6fbe6;border-left:3px solid #9ccc2b;padding:8px 12px"><span style="font-size:11px;color:#5b7a00;font-weight:700">AI SUMMARY</span><br/>${esc(ai.text).replace(/\n/g, "<br/>")}</p>`);
+
+  if (dayOne) {
+    const top = await db().select().from(schema.signals).where(and(gte(schema.signals.at, new Date(Date.now() - 18 * 3600_000)), sql`${schema.signals.score} IS NOT NULL`)).orderBy(desc(schema.signals.score)).limit(5);
+    const ctxOf = (x: typeof top[number]) => (x.context || {}) as { headline?: string; url?: string; trustSource?: string };
+    parts.push(H(++n, "Pilot day 1 — trading starts at tonight's open"));
+    parts.push(`<p style="font-size:13px">The graded Pilot book runs <b>${b.startDate} → ${bookEnd(b, cfg)}</b> (the brief's test window; Karthik can extend it by email). The US market opens at 8:00 pm IST; the first hour may use news from the last 18 hours. Overnight read: <b>${cr.items}</b> news items, <b>${cr.scored}</b> signals scored, best score <b>${Number(cr.best).toFixed(1)}</b> (bars: half ${cfg.entry_threshold_half}, full ${cfg.entry_threshold_full}). Every candidate is re-checked against all gates at entry — a candidate is not a promise to trade.</p>`);
+    parts.push(top.length ? tbl(["Ticker", "Score", "Decision so far", "News (source)"], top.map((x) => [`<b>${esc(x.ticker ?? "")}</b>`, `${(x.score ?? 0).toFixed(1)}${x.band && x.band !== "none" ? ` (${x.band})` : ""}`, esc(x.decision ?? ""), `${link(ctxOf(x).url ?? null, (ctxOf(x).headline ?? "news").slice(0, 110))}<br/><span style="color:#777">${esc(ctxOf(x).trustSource ?? "")}</span>`])) : `<p style="font-size:13px">No scored signals in the last 18 hours yet.</p>`);
+    parts.push(`<p style="font-size:13px"><b>Conditions in force (v${cfgRow.version}):</b> max ${cfg.position_limit_pct}% per stock · sizes ${cfg.size_full_pct}% full / ${cfg.size_half_pct}% half · up to ${cfg.max_open_positions} open positions · cash floor ${cfg.cash_floor_pct}% · max hold ${cfg.max_hold_trading_days} trading days · sector limits ${cfg.max_positions_per_sector ?? 3} positions / ${cfg.max_sector_pct ?? 30}% · no new entries after 1:00 pm ET on the last day, flat by 3:45 pm ET.</p>`);
+  }
 
   parts.push(H(++n, "Headline"));
   parts.push(tbl(["Portfolio value", "Since last report", "Since start", "S&P 500 (same period)", "Cash", "Completed trades", "Rule breaches", "Conditions"], [[
