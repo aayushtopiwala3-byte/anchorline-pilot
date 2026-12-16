@@ -1,6 +1,7 @@
 // Context sources: Finnhub (news for held/watchlist, profiles, earnings), FRED (VIX, releases), FX, regime.
 import { desc, eq } from "drizzle-orm";
 import { db, schema } from "../db/client";
+import { sql } from "drizzle-orm";
 import { env } from "../env";
 import { kvGet, kvSet } from "../store";
 import { addDays, etDate } from "../time";
@@ -17,13 +18,23 @@ async function fh<T>(path: string): Promise<T> {
 
 export const PAYWALL_DOMAINS = ["wsj.com", "ft.com", "bloomberg.com", "barrons.com", "reuters.com", "economist.com", "nytimes.com", "seekingalpha.com", "investors.com", "thestreet.com/pro"];
 
-export async function ingestFinnhubNews(symbols: string[]) {
-  const syms = [...new Set(symbols)].slice(0, 15);
-  if (!syms.length) return 0;
-  let added = 0;
+/** P1-2: Finnhub company news for a watchlist = held tickers first, then today's top 30 scored tickers.
+ *  One call per ticker (free plan: 60/min); stops at the deadline and reports how many it reached. */
+export async function finnhubWatchlist(held: string[]) {
+  const r = await db().execute(sql`SELECT ticker FROM signals WHERE at > now() - interval '24 hours' AND score IS NOT NULL
+    GROUP BY ticker ORDER BY MAX(score) DESC LIMIT 30`);
+  return [...new Set([...held, ...((r.rows ?? []) as { ticker: string }[]).map((x) => x.ticker)])];
+}
+
+export async function ingestFinnhubNews(symbols: string[], budgetMs = 20000) {
+  const syms = [...new Set(symbols)].slice(0, 40);
+  if (!syms.length) { await markSource("finnhub", true, 0); return { added: 0, polled: 0, watchlist: 0 }; }
+  let added = 0, polled = 0; const deadline = Date.now() + budgetMs;
   try {
     const to = etDate(); const from = addDays(to, -2);
     for (const s of syms) {
+      if (Date.now() > deadline) break;
+      polled++;
       type FN = { datetime: number; headline: string; source: string; summary: string; url: string; related: string; id: number };
       const r = await fh<FN[]>(`/company-news?symbol=${s}&from=${from}&to=${to}`);
       const items: NewsItemIn[] = (r || []).slice(0, 15)
@@ -36,7 +47,7 @@ export async function ingestFinnhubNews(symbols: string[]) {
     }
     await markSource("finnhub", true, added);
   } catch (e) { await markSource("finnhub", false, 0, (e as Error).message); }
-  return added;
+  return { added, polled, watchlist: syms.length };
 }
 
 export type Profile = { name?: string; marketCapitalization?: number; finnhubIndustry?: string; ticker?: string; exchange?: string; logo?: string };

@@ -4,13 +4,13 @@ import { db, schema } from "../db/client";
 
 export const TIER_PRIORS: Record<string, [number, number]> = { A: [6, 3], B: [4, 3], C: [2, 3] };
 
-export const CHANNELS: { channel: string; label: string; tier: "A" | "B" | "C"; role: "trade" | "context"; url: string; why: string }[] = [
+export const CHANNELS: { channel: string; label: string; tier: "A" | "B" | "C"; role: "trade" | "context"; url: string; why: string; dropped?: string }[] = [
   { channel: "sec_8k", label: "SEC EDGAR 8-K filings", tier: "A", role: "trade", url: "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K", why: "Primary regulator filings with permanent links and item codes; works even with AI off." },
   { channel: "benzinga", label: "Alpaca News (Benzinga)", tier: "B", role: "trade", url: "https://docs.alpaca.markets/docs/news-api", why: "Real-time, ticker-tagged newswire; same key as trading; links anyone can open." },
-  { channel: "globenewswire", label: "GlobeNewswire (issuer releases)", tier: "A", role: "trade", url: "https://www.globenewswire.com", why: "The company's own words, minutes before media rewrites." },
+  { channel: "globenewswire", label: "GlobeNewswire (issuer releases)", tier: "A", role: "trade", url: "https://www.globenewswire.com", why: "The company's own words, minutes before media rewrites.", dropped: "returns HTTP 403 to automated clients; we do not disguise requests as a browser" },
   { channel: "businesswire", label: "Business Wire (issuer releases)", tier: "A", role: "trade", url: "https://www.businesswire.com", why: "Issuer press releases: earnings, deals, guidance." },
   { channel: "prnewswire", label: "PR Newswire (issuer releases)", tier: "A", role: "trade", url: "https://www.prnewswire.com", why: "Issuer press releases with exchange tickers in the text." },
-  { channel: "finnhub", label: "Finnhub company news", tier: "C", role: "trade", url: "https://finnhub.io/docs/api/company-news", why: "Extra publishers for held and watchlist tickers; paywalled links skipped." },
+  { channel: "finnhub", label: "Finnhub company news", tier: "C", role: "trade", url: "https://finnhub.io/docs/api/company-news", why: "Extra publishers for held tickers and today's top 30 scored tickers (polled every 15 min); paywalled links skipped." },
   { channel: "fda", label: "FDA press announcements", tier: "A", role: "trade", url: "https://www.fda.gov/news-events/fda-newsroom/press-announcements", why: "Binary biotech catalysts from the regulator." },
   { channel: "nasdaq_halts", label: "Nasdaq trade halts", tier: "A", role: "context", url: "http://www.nasdaqtrader.com/rss.aspx?feed=tradehalts", why: "Gate R-13: never buy a halted or just-resumed stock." },
   { channel: "finnhub_earnings", label: "Finnhub earnings calendar", tier: "B", role: "context", url: "https://finnhub.io/docs/api/earnings-calendar", why: "Gate R-14: avoid holding through an unrelated earnings report." },
@@ -20,6 +20,7 @@ export const CHANNELS: { channel: string; label: string; tier: "A" | "B" | "C"; 
 ];
 
 export const CONSIDERED_NOT_USED: { name: string; why: string }[] = [
+  { name: "GlobeNewswire", why: "Dropped: returns HTTP 403 to automated clients and we do not disguise requests as a browser. Business Wire and PR Newswire cover issuer releases." },
   { name: "LinkedIn", why: "User Agreement prohibits scraping; posts sit behind a login; judges couldn't open the links." },
   { name: "X / Twitter", why: "No free read access (reads are billed per post); scraping breaks its terms." },
   { name: "Hunter.io, Apollo.io", why: "Contact/email databases for sales outreach, not news." },

@@ -144,3 +144,14 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   raw (77.25 / 60.25, the brief's arithmetic) and rescaled (83.97 / 65.49; bands unchanged); new tests: raw 55.2 of 92
   → 60.0, feed-on counts normally. Replay of the last 24 h (306 scored): 7 signals clear the bar on 5 tickers (GRAL,
   IRDM, FULT, MRVL, NDSN) vs 2 under v1 and 3 under v2 before P0-5; 0 at full size (risk-off caps at half).
+- 16 Dec, 15:35 IST, **P1-1 Sources page.** "Items seen" for a channel is now the live count of its news_items with
+  the last item time (the old counter was never written). Publisher rows were never auto-created because Alpaca leaves
+  Benzinga's author blank and wires/SEC had no publisher key; `publisherOf` now gives Benzinga author → upstream source
+  (e.g. fiscal.ai), wires → issuing company ("issuer TICKER"), SEC → filer, Finnhub → publisher. Backfill created 281
+  rows (SEC 225 filers, PR Newswire 51 issuers, Business Wire 4, Benzinga 1). New rows start at their channel's trust
+  (λ = n/(n+3) = 0), so no score changes. The page splits into "Trade-reason sources" (channel row + its publishers,
+  trust, status, W/L) and "Context feeds" (health only, no trust).
+- 16 Dec, 15:35 IST, **P1-2 feeds.** Finnhub company news now polls every 15 min for held tickers + today's top 30
+  scored tickers (one call per ticker, within the tick budget); before, it polled only held tickers, i.e. never.
+  GlobeNewswire stays dropped (HTTP 403 to automated clients; no disguised requests) and says so in Health, Sources
+  and "Considered, not used".

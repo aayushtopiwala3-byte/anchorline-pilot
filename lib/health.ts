@@ -47,6 +47,7 @@ export async function healthSnapshot() {
   try {
     const sh = await getSourceHealth();
     for (const c of CHANNELS) {
+      if (c.dropped) { items.push({ name: `Source · ${c.label}`, ok: true, detail: `dropped: ${c.dropped}`, severity: "amber" }); continue; }
       const h = sh.find((x) => x.channel === c.channel);
       const threshold = c.channel === "nasdaq_halts" ? 99999 : c.role === "trade" ? 360 : 1440;
       const ok = !!h?.lastOkAt && minutesAgo(h.lastOkAt) < threshold;

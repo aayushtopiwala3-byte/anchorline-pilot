@@ -7,7 +7,7 @@ import { seedOnce } from "./seed";
 import { getCalendar } from "./alpaca/data";
 import { getClock, paperGuard } from "./alpaca/client";
 import { ingestAlpacaNews, ingestEdgar8k, ingestWires, ingestFda, ingestFed, ingestHalts } from "./sources/feeds";
-import { ingestFinnhubNews, refreshEarningsCalendar, refreshFx, refreshMacro } from "./sources/context";
+import { finnhubWatchlist, ingestFinnhubNews, refreshEarningsCalendar, refreshFx, refreshMacro } from "./sources/context";
 import { clusterNew, produceSignals } from "./pipeline/signals";
 import { runBook } from "./pipeline/books";
 import { learnFromClosedTrades, updateShadows } from "./learning/learn";
@@ -100,7 +100,7 @@ export async function runTick(src: string, opts: { books?: string[] } = {}) {
     await step("cluster", () => clusterNew(150, Math.max(3000, Math.min(12000, (26 - elapsed()) * 1000))), { budget: 30 });
     const held = await db().select({ t: schema.trades.ticker }).from(schema.trades).where(inArray(schema.trades.status, ["open", "closing", "pending_entry"]));
     const heldSet = new Set(held.map((h) => h.t));
-    await step("finnhub_news", () => every("finnhub_news", 15, () => ingestFinnhubNews([...heldSet])), { budget: 25 });
+    await step("finnhub_news", () => every("finnhub_news", 15, async () => ingestFinnhubNews(await finnhubWatchlist([...heldSet]), Math.max(3000, Math.min(15000, (30 - elapsed()) * 1000)))), { budget: 25 });
     await step("signals", () => produceSignals({ cfg, configVersion: cfgRow.version, flags: fl, cal, heldTickers: heldSet }, elapsed() > 20 ? 6 : 20, Math.max(4000, Math.min(16000, (36 - elapsed()) * 1000))), { budget: 34 });
     await step("anand_pick", () => updateAnandPick());
 
