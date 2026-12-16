@@ -92,12 +92,23 @@ export async function clusterNew(limit = 150, budgetMs = 15000) {
     if (!ensured.has(it.channel)) { await ensureSource(it.channel); ensured.add(it.channel); }
     const pkey = publisherOf(it);
     if (pkey && !ensured.has(`${it.channel}|${pkey}`)) { await ensureSource(it.channel, pkey); ensured.add(`${it.channel}|${pkey}`); }
+    if (pkey) await db().update(schema.sources).set({ itemsSeen: sql`${schema.sources.itemsSeen} + 1`, lastSeenAt: it.publishedAt }).where(eq(schema.sources.key, `${it.channel}|${pkey}`));
   }
   return { created, merged, skipped, items: items.length };
 }
 
-export function publisherOf(it: { channel: string; author: string | null; publisher: string | null }) {
-  if (it.channel === "benzinga") return it.author || null;
+/** P1-1: the publisher/author row under a channel, so trust can be learned per source and not only per channel.
+ *  Benzinga → the author (or, when Alpaca leaves it blank, the upstream source it names, e.g. "fiscal.ai");
+ *  issuer wires → the issuing company (its ticker); SEC → the filer; Finnhub → the publisher. A new row starts at
+ *  its channel's trust (λ = n/(n+3) = 0) and moves only with its own outcomes. */
+export function publisherOf(it: { channel: string; author: string | null; publisher: string | null; raw?: unknown; tickers?: string[] | null }) {
+  if (it.channel === "benzinga") {
+    if (it.author) return it.author;
+    const src = String((it.raw as { source?: string } | null)?.source ?? "").trim();
+    return src && src.toLowerCase() !== "benzinga" ? src : null;
+  }
+  if (["prnewswire", "businesswire", "globenewswire"].includes(it.channel)) return it.tickers?.[0] ? `issuer ${it.tickers[0]}` : null;
+  if (it.channel === "sec_8k") return it.author || null;
   if (it.channel === "finnhub") return it.publisher || null;
   return null;
 }

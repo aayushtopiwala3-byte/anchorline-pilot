@@ -228,7 +228,11 @@ export async function familyView(familyId: string, bookId: string) {
 }
 
 export async function sourcesLedger() {
-  const rows = await db().select().from(schema.sources).orderBy(desc(schema.sources.n), asc(schema.sources.key));
+  const raw = await db().select().from(schema.sources).orderBy(desc(schema.sources.n), asc(schema.sources.key));
+  // P1-1: a channel's "items seen" is every news item it delivered (live count), not a counter that was never set
+  const cnt = await db().execute(sql`SELECT channel, COUNT(*)::int AS n, MAX(published_at) AS last FROM news_items GROUP BY channel`);
+  const by = new Map(((cnt.rows ?? []) as { channel: string; n: number; last: string }[]).map((r) => [r.channel, r]));
+  const rows = raw.map((r) => r.isChannel ? { ...r, itemsSeen: by.get(r.channel)?.n ?? 0, lastSeenAt: by.get(r.channel)?.last ? new Date(by.get(r.channel)!.last) : null } : r);
   const hist = await db().select().from(schema.sourceTrustHistory).orderBy(desc(schema.sourceTrustHistory.at)).limit(300);
   return { rows, hist };
 }
