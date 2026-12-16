@@ -30,12 +30,16 @@ first real trade); that is stated in the gap column. Trading-logic gaps are list
 | 22 | Stale-data banner + report first line | done | dashboard red/amber banners (`app/(dash)/layout.tsx`, quickHealth); report "Data may be stale" first block (`lib/report.ts`) | — |
 | 23 | /why with Nine checks | done | `/why` | — |
 | 24 | /selftest | done | `/selftest` 41/41 | — |
-| 25 | README sections | done (A-4) | `README.md` | Updated in A-4 |
+| 25 | README sections | done (A-4) | `README.md` "How it decides — details" (books and weeks, score out of 92, trust, horizons, sector limits, trailing stop, privacy filter, simulation lab); Components Map regenerated (Mermaid); `VIVA.md` six boxes, 2-min demo path, Q bank | PNG copy of the map in docs/ not exported yet (the renderer couldn't be run here) |
 | 26 | QUESTIONS.md | done | `QUESTIONS.md` | — |
 | 27 | scripts/grader-rehearsal.ts | done | `npm run rehearsal` | Re-run planned in B-6 |
-| 28 | Mobile layout | done | MobileNav (bottom bar + "More" sheet); checked at 375 px in A-1 | — |
+| 28 | Mobile layout | done | MobileNav (bottom bar + "More" sheet); Overview and Weekly history checked at 375 px on production, 16 Dec | — |
 | 29 | Both themes pass AA contrast | done (fixed) | `app/globals.css` | Light red 4.28, green 4.17, amber 3.24 and faint grey (both themes) were below 4.5:1; darkened to ≥ 4.8 on page and card backgrounds |
 | 30 | Footer: model id, sender address, PAPER badge, "Not investment advice" on every page | done | `app/(dash)/layout.tsx` footer; family page and PDF carry PAPER + not-advice | — |
+
+| 31 | CI (A-2) | done | `.github/workflows/ci.yml`; first run on 3c934b3 green; README badge | — |
+| 32 | Simulation lab (A-3) | done | `/simulation`; `scripts/simulate.ts`; schema `sim`; summary in DECISIONS.md (16 Dec, 16:50) | Halts, earnings gate, link check, AI read and corroboration not replayed (listed on the page) |
+| 33 | RUNBOOK.md (C-3) | partly | `RUNBOOK.md` draft | Finalise in Phase C |
 
 ## Trading-logic gaps → Phase B (17 Dec, 2:30 am–2:00 pm)
 - B-2 Bull/Bear debate in the Why panel (flag `debate_enabled`) — not built.
