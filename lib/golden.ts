@@ -10,8 +10,9 @@ import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./inbox/d
 import { haltBlocks, staleQuoteBlocks, earningsBlocks, bandAfterDowngrades, BOOK_KEY_ENV, accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, trailStop } from "./rules/gates";
 import { ambiguousTickerOk } from "./rules/tickers";
 import { horizonFor, sellByForHorizon } from "./rules/horizon";
+import { mergeWithPreset } from "./inbox/presets";
 import { classifyInbound } from "./inbox/privacy";
-import { isAuthorised, regexParse, overrideKind } from "./inbox/process";
+import { isAuthorised, regexParse, overrideKind, applyChanges } from "./inbox/process";
 import { askRefusal } from "./ai/ask";
 
 /** Alpaca calendar for Dec 2026 (24 Dec half-day, 25 Dec holiday) — matches /v2/calendar. */
@@ -111,6 +112,14 @@ export function runGolden(): GoldenResult[] {
     [horizonFor("analyst_upgrade", null).horizon, sellByForHorizon(DEC_2026, "2026-12-17", "INTRADAY", 3, "2026-12-23").at.toISOString(), horizonFor("earnings_beat", null).horizon, sellByForHorizon(DEC_2026, "2026-12-17", "MULTI_DAY", 3, "2026-12-23").date]));
   r.push(check("R-X3b", "Trailing stop (entry 100, 3%): peak 104.5 → 101.5; peak 106 → 103; price falls → no move down", [101.5, 103, null],
     [trailStop({ entry: 100, stopPct: 3, ratchetDone: true, peak: 104.5, currentStop: 100 }), trailStop({ entry: 100, stopPct: 3, ratchetDone: true, peak: 106, currentStop: 101.5 }), trailStop({ entry: 100, stopPct: 3, ratchetDone: true, peak: 106, currentStop: 103 })]));
+  {
+    const c0 = defaultConfig("2026-12-23");
+    const t1 = "We need more trades this week"; const t2 = "Please trade more but keep the cap at 5%.";
+    const a1 = applyChanges(c0, mergeWithPreset(t1, c0, regexParse(t1).changes).changes, t1).next;
+    const a2 = applyChanges(c0, mergeWithPreset(t2, c0, regexParse(t2).changes).changes, t2).next;
+    r.push(check("P-MORE", "\"We need more trades this week\" → 55/65, 12 positions; \"trade more but keep the cap at 5%\" → preset + cap 5%; signed by Anand → refused", [[55, 65, 12], [55, 65, 12, 5], "loosen_request_non_karthik"],
+      [[a1.entry_threshold_half, a1.entry_threshold_full, a1.max_open_positions], [a2.entry_threshold_half, a2.entry_threshold_full, a2.max_open_positions, a2.position_limit_pct], overrideKind("other", "Let's trade more this week.\n\nAnand")]));
+  }
   // G-15 weeks
   const w = weekWindowsPure(DEC_2026, ["2026-12-15", "2026-12-18"], ["2026-12-17", "2026-12-31"]);
   r.push(check("G-15", "Week 0 = 4 days; Week 1 = 17,18,21,22,23; Week 2 = 24,28,29,30,31", [4, ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]], [w[0].days.length, w[1].days, w[2].days]));

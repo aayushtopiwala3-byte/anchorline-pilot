@@ -10,6 +10,7 @@ import { sendMail, esc, footerHtml, footerText } from "../mail/send";
 import { answerQuestion } from "../ai/ask";
 import { addDays, etDate, etParts, etToUtc, fmtEt, fmtIst, hhmmToMin } from "../time";
 import { getCalendar } from "../alpaca/data";
+import { MORE_RE, mergeWithPreset } from "./presets";
 import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./dates";
 
 type EmailRow = typeof schema.emailsIn.$inferSelect;
@@ -71,7 +72,7 @@ export const NON_KARTHIK_SIGNER = /(?:^|\n)\s*(?:[-—–]+\s*|regards,?\s*|than
 export function overrideKind(kind: EmailParse["kind"], text: string): EmailParse["kind"] {
   const signerLine = text.split("\n").slice(-4).join(" ");
   const signedByOther = NON_KARTHIK_SIGNER.test(text) && !/\bkarthik\b/i.test(signerLine);
-  if (signedByOther && (LOOSEN.test(text) || kind === "condition_change")) return "loosen_request_non_karthik";
+  if (signedByOther && (LOOSEN.test(text) || MORE_RE.test(text) || kind === "condition_change")) return "loosen_request_non_karthik";
   if (RULE_BREAK.test(text) && kind !== "question") return "rule_break_request";
   return kind;
 }
@@ -166,7 +167,7 @@ export function summarizeChanges(applied: { param: string; before: unknown; afte
   return out;
 }
 
-function applyChanges(cfg: PilotConfig, changes: EmailParse["changes"], text: string) {
+export function applyChanges(cfg: PilotConfig, changes: EmailParse["changes"], text: string) {
   const next: Record<string, unknown> = { ...cfg };
   const applied: { param: string; before: unknown; after: unknown; quote: string; existing: boolean | null; effective: string | null }[] = [];
   const rejected: { request: string; why: string }[] = [];
@@ -286,6 +287,9 @@ async function processOne(e: EmailRow): Promise<string> {
 
   // deterministic overrides (decide strictly)
   parsed.kind = overrideKind(parsed.kind, text);
+  // V3 P0-6 appetite presets ("trade more" / "be more conservative"): bounded preset, explicit numbers override it
+  const preset = parsed.kind === "rule_break_request" || parsed.kind === "loosen_request_non_karthik" ? null : mergeWithPreset(`${e.subject}\n${text}`, cfgRow.params, parsed.changes);
+  if (preset?.kind) { parsed.kind = "condition_change"; parsed.changes = preset.changes; parsed.is_vague = false; parsed.confidence = Math.max(parsed.confidence, 0.9); }
 
   const base = { parsed: { ...parsed, mode } as object };
 
@@ -341,9 +345,10 @@ async function processOne(e: EmailRow): Promise<string> {
     let extra = norm.notes.length ? `<p><b>Please check:</b> ${norm.notes.map(esc).join(". ")}.</p>` : "";
     if (parsed.questions.length) { const a = await answerQuestion(parsed.questions.join(" "), "email"); extra = `<p><b>Your question:</b> ${esc(parsed.questions.join(" "))}</p><p>${esc(a.answer).replace(/\n/g, "<br/>")}</p>`; }
     const effect = applied.length ? await effectOnPositions(next, applied) : "";
-    const intro = applied.length ? `Understood — I've updated the pilot conditions as below. This applies to both the Practice and Pilot books from the effective time.` : `I read your email but couldn't apply any change from it.`;
+    const presetLine = preset?.kind ? `I read this as the <b>${preset.kind === "more" ? "“trade more” preset (entry bar −5, never below 55/65; up to 2 more open positions, max 12; sizes, caps, cash floor and hold rule unchanged)" : "“be more conservative” preset (half-size new positions; entry bar +5)"}</b>. Explicit numbers in your email override the preset${preset.overridden.length ? ` — here: ${preset.overridden.join(", ")}` : ""}. ` : "";
+    const intro = applied.length ? `${presetLine}Understood — I've updated the pilot conditions as below. This applies to both the Practice and Pilot books from the effective time.` : `I read your email but couldn't apply any change from it.`;
     const html = ackHtml(e, intro, applied, rejected, effective, version, effect, extra);
-    await reply(e, "ack", html, `${intro}\n${summarizeChanges(applied, (x) => fmtEt(new Date(x))).map((l) => `- ${l}`).join("\n")}\nEffective ${fmtIst(effective)} / ${fmtEt(effective)}${version ? ` (conditions v${version})` : ""}.\n${effect}${rejected.length ? `\nNot applied: ${rejected.map((r) => `"${r.request}" (${r.why})`).join("; ")}` : ""}${norm.notes.length ? `\nPlease check: ${norm.notes.join(". ")}.` : ""}`);
+    await reply(e, "ack", html, `${intro.replace(/<[^>]+>/g, "")}\n${summarizeChanges(applied, (x) => fmtEt(new Date(x))).map((l) => `- ${l}`).join("\n")}\nEffective ${fmtIst(effective)} / ${fmtEt(effective)}${version ? ` (conditions v${version})` : ""}.\n${effect}${rejected.length ? `\nNot applied: ${rejected.map((r) => `"${r.request}" (${r.why})`).join("; ")}` : ""}${norm.notes.length ? `\nPlease check: ${norm.notes.join(". ")}.` : ""}`);
     await set({ ...base, kind: "condition_change", status: "processed", actionSummary: applied.length ? `Applied as conditions v${version}: ${applied.map((a) => `${a.param} ${fmtParam(a.before)}→${fmtParam(a.after)}`).join(", ")}. Ack sent.` : "No change could be applied; reply sent.", repliedAt: new Date() });
     return `applied ${e.id}`;
   }

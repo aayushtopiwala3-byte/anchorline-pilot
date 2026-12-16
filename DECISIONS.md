@@ -222,3 +222,14 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   (purpose `trail_stop`; the breakeven replacement is now saved too, purpose `ratchet_stop`) and in the audit log. A
   stop fill after trailing is labelled "R-X1 (trailing stop, R-X3b)". The trim path's OCO re-protect now keeps the
   trailed stop instead of dropping back to breakeven. Tests in tests/golden.test.ts; R-X3b on /selftest.
+- 16 Dec, 16:15 IST, **V3 P0-6 "trade more" email preset.** `lib/inbox/presets.ts`. From the authorised sender,
+  "trade more", "be more aggressive", "we need more trades", "increase activity", "loosen up" → both entry
+  thresholds −5 (half never below 55, full never below 65) and max open positions +2 (never above 12); sizes,
+  caps, cash floor and hold rule untouched. "be more conservative / careful / selective", "trade less", "tighten" →
+  the existing conservative preset (half-size new positions, entry bar +5). Explicit numbers in the same email
+  override the preset for that condition (the AI's change counts as explicit only if its quote has a number or it
+  is not a preset parameter, so the AI can't invent its own "trade more" numbers). A phrase inside a question ("why
+  don't we trade more?") is not an instruction; both appetites in one email → the normal conservative path. The ack
+  names the preset, lists before → after for every value, and says explicit numbers override presets. A "trade
+  more" email signed by Anand is refused like any other loosening request. Tests: tests/presets.test.ts; P-MORE on
+  /selftest.
