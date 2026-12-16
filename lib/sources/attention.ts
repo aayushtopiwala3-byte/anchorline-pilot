@@ -9,9 +9,13 @@ import { fetchText } from "./common";
 export type AttentionResult = { spike: boolean; title: string; yesterday: number; median30: number; ratio: number };
 
 export function cleanCompanyName(name: string) {
-  return name.replace(/\b(class [a-c]|common stock|ordinary shares|american depositary shares?|ads|adr|inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|plc|n\.v\.|s\.a\.|ag|se|holdings?|group|the)\b/gi, " ")
+  return name.replace(/\b(class [a-c]|common stock|ordinary shares|american depositary shares?|ads|adr|inc\.?|incorporated|corp\.?|corporation|co\.?|ltd\.?|limited|plc|n\.v\.|s\.a\.|ag|se|holdings?|group)\b/gi, " ")
     .replace(/[,.()]/g, " ").replace(/\s+/g, " ").trim();
 }
+/** An article about the company (not a person, place, court case or product): judged from Wikipedia's short description. */
+export const COMPANY_DESC = /\b(company|corporation|conglomerate|manufacturer|bank|firm|maker|provider|operator|retailer|holding|insurer|airline|pharmaceutical|biotechnology|biopharmaceutical|semiconductor|REIT|real estate investment trust|multinational|chain|brand|exchange|utility|business|enterprise|startup|investment management)\b/i;
+/** Below this median the page is too quiet for a ratio to mean anything → "not enough data". */
+export const MIN_MEDIAN_VIEWS = 50;
 
 /** Pure: spike rule. */
 export function attentionSpike(daily: number[]): { spike: boolean; yesterday: number; median30: number; ratio: number } | null {
@@ -19,7 +23,7 @@ export function attentionSpike(daily: number[]): { spike: boolean; yesterday: nu
   const yesterday = daily[daily.length - 1];
   const prior = daily.slice(0, -1).slice(-30).sort((a, b) => a - b);
   const median30 = prior.length % 2 ? prior[(prior.length - 1) / 2] : (prior[prior.length / 2 - 1] + prior[prior.length / 2]) / 2;
-  if (median30 <= 0) return null;
+  if (median30 < MIN_MEDIAN_VIEWS) return null; // too few views for a ratio to mean anything
   const ratio = yesterday / median30;
   return { spike: ratio >= 2, yesterday, median30, ratio: +ratio.toFixed(2) };
 }
@@ -27,21 +31,21 @@ export function attentionSpike(daily: number[]): { spike: boolean; yesterday: nu
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 
 async function titleFor(ticker: string, company: string): Promise<string | null> {
-  const key = `wiki:title:${ticker}`;
+  const key = `wiki3:title:${ticker}`;
   const c = await kvGet<{ title: string | null }>(key);
   if (c && Date.now() - new Date(c.updatedAt).getTime() < 30 * 86400_000) return c.value.title;
   const q = cleanCompanyName(company);
-  const first = q.split(" ")[0]?.toLowerCase();
+  const first = q.replace(/^the\s+/i, "").split(" ")[0]?.toLowerCase();
   if (!first || first.length < 2) return null;
-  const js = JSON.parse(await fetchText(`https://en.wikipedia.org/w/rest.php/v1/search/title?q=${encodeURIComponent(q)}&limit=3`, { "User-Agent": wikimediaUserAgent() }, 6000)) as { pages: { key: string; title: string; description?: string | null }[] };
-  const hit = js.pages.find((p) => p.title.toLowerCase().includes(first) && !/disambiguation/i.test(p.description ?? "")) ?? null;
+  const js = JSON.parse(await fetchText(`https://en.wikipedia.org/w/rest.php/v1/search/title?q=${encodeURIComponent(q)}&limit=5`, { "User-Agent": wikimediaUserAgent() }, 6000)) as { pages: { key: string; title: string; description?: string | null }[] };
+  const hit = js.pages.find((p) => p.title.toLowerCase().includes(first) && !/ v\. /.test(p.title) && COMPANY_DESC.test(p.description ?? "")) ?? null;
   await kvSet(key, { title: hit?.key ?? null });
   return hit?.key ?? null;
 }
 
 export async function attention(ticker: string, company: string, now = new Date()): Promise<AttentionResult | null> {
   const day = now.toISOString().slice(0, 10);
-  const key = `wiki:views:${ticker}`;
+  const key = `wiki3:views:${ticker}`;
   const c = await kvGet<AttentionResult & { day: string }>(key);
   if (c && c.value.day === day) return c.value;
   try {

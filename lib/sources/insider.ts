@@ -10,6 +10,8 @@ import { cikForTicker } from "./feeds";
  *  signal and its 5 points leave the maximum (scores rescaled), never a silent "no". */
 export type InsiderResult = { buy: boolean; filings: number; checked: number; evidence: { filer: string; role: string; date: string; shares: number; price: number | null; url: string } | null };
 
+export const MIN_SHARES = 100;
+export const MIN_VALUE_USD = 10_000;
 const ua = () => ({ "User-Agent": secUserAgent(), "Accept-Encoding": "gzip, deflate" });
 
 /** Pure: does this Form 4 XML contain an open-market purchase by an officer or director? */
@@ -26,11 +28,13 @@ export function parseForm4(xml: string): { buy: boolean; filer: string; role: st
     const ad = tag("transactionAcquiredDisposedCode", t);
     if (code === "P" && ad !== "D") { buy = true; shares += Number(tag("transactionShares", t)) || 0; price = Number(tag("transactionPricePerShare", t)) || price; }
   }
-  return { buy: buy && (isDir || isOff), filer, role: role || "other", shares, price };
+  // a token buy (dividend reinvestment, a few shares) says nothing: at least 100 shares and, when priced, $10,000
+  const material = shares >= MIN_SHARES && (price === null || shares * price >= MIN_VALUE_USD);
+  return { buy: buy && (isDir || isOff) && material, filer, role: role || "other", shares, price };
 }
 
 export async function insiderBuying(ticker: string, now = new Date()): Promise<InsiderResult | null> {
-  const key = `insider:${ticker}`;
+  const key = `insider2:${ticker}`;
   const c = await kvGet<InsiderResult>(key);
   if (c && now.getTime() - new Date(c.updatedAt).getTime() < 6 * 3600_000) return c.value;
   try {

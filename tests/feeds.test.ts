@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseForm4 } from "../lib/sources/insider";
-import { attentionSpike, cleanCompanyName } from "../lib/sources/attention";
+import { attentionSpike, cleanCompanyName, COMPANY_DESC } from "../lib/sources/attention";
 import { scoreSignal } from "../lib/rules/score";
 
 const form4 = (code: string, dir: string, off: string, ad = "A") => `<ownershipDocument><reportingOwner><reportingOwnerId><rptOwnerName>Doe Jane</rptOwnerName></reportingOwnerId>
@@ -28,6 +28,21 @@ describe("B-4 attention feed (Wikipedia)", () => {
   });
   it("company names are cleaned for the title search", () => {
     expect(cleanCompanyName("Iridium Communications Inc. Common Stock")).toBe("Iridium Communications");
+  });
+});
+
+describe("B-4 tightened after the 24 h replay", () => {
+  it("token insider buys don't count (< 100 shares or < $10,000)", () => {
+    const x = (sh: number, px: number) => form4("P", "1", "0").replace("<value>1000</value>", `<value>${sh}</value>`).replace("<value>12.5</value>", `<value>${px}</value>`);
+    expect(parseForm4(x(43, 300)).buy).toBe(false);
+    expect(parseForm4(x(500, 10)).buy).toBe(false);
+    expect(parseForm4(x(1500, 20)).buy).toBe(true);
+  });
+  it("quiet pages are 'not enough data'; only company articles match", () => {
+    expect(attentionSpike([...Array(30).fill(4), 11])).toBeNull();
+    expect(COMPANY_DESC.test("American multinational mass media and entertainment conglomerate")).toBe(true);
+    expect(COMPANY_DESC.test("American animator and film producer (1901–1966)")).toBe(false);
+    expect(cleanCompanyName("The Walt Disney Company")).toBe("The Walt Disney Company");
   });
 });
 
