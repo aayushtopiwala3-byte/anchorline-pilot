@@ -57,7 +57,7 @@ GitHub Actions (5 min, backup) ─┴─► POST /api/tick  (Bearer CRON_SECRET;
 
 ## Release
 
-**Frozen at {T} IST, 16 Dec 2026 — tag `v1.0-pilot`, commit `{H}`.** After the freeze, only real breakages are fixed,
+**Frozen at 9:46 pm IST, 16 Dec 2026 — tag `v1.0-pilot`; code frozen at commit `7b8882b` (the tag adds only this Release note on top).** After the freeze, only real breakages are fixed,
 each logged in DECISIONS.md with its time. The PILOT book runs on this release from the 16 Dec US open (8:00 pm IST)
 to the 18 Dec close; the scheduler, reports and inbox keep running unattended.
 
