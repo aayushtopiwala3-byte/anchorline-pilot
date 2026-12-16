@@ -108,7 +108,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
               </tbody>
             </table>
           </div>
-          <div className="mt-2 text-[12px] text-muted">Built and checked on the last 24 h; left off because a working feed that finds nothing returns its points to the maximum — signals at or above the half bar fell from 4 to 1 with both on (DECISIONS.md, B-4).</div>
+          <div className="mt-2 text-[12px] text-muted">Built and checked on the last 24 h; left off because a working feed that finds nothing returns its points to the maximum — signals at or above the half bar fell from 6 to 2 with both on in the latest check (DECISIONS.md, B-4).</div>
         </Card>
         </div>
         <div className="space-y-5">

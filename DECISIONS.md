@@ -352,3 +352,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   already existed but an over-long answer failed twice, so debate fields are now trimmed instead of rejected (thesis to
   60 words, quote to 600 characters, unknown red-flag labels dropped). A trimmed quote is still verified word for word.
   Also: both optional score feeds now show on Health and on Sources ("Score feeds" card), OFF with the reason.
+- 16 Dec, 18:43 IST, **B-4 re-check after the Form 4 price fix:** 306 tickers, insider lookups ok 305 (11 buys, all now
+  priced, e.g. PLTR director 850,100 sh at $144.61, HOOD director 222,000 sh at $67.31); attention ok 192 (3 spikes);
+  458 signals, at/above 60: 6 → 2 with both feeds on (JBL 82.8 → 76.2 stays; IRDM, QBTS, KRYS, HRMY, GRAL drop under).
+  Same conclusion: both stay OFF.

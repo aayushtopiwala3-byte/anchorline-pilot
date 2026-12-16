@@ -30,7 +30,7 @@ export const CONSIDERED_NOT_USED: { name: string; why: string }[] = [
   { name: "Alpha Vantage", why: "25 calls/day is too few." },
   { name: "Yahoo / Google News scraping", why: "Terms of service and aggregator duplicates of the same story." },
   { name: "GDELT", why: "Too noisy and slow for trading." },
-  { name: "SEC Form 4 insider buying & Wikipedia pageviews", why: "Deferred — feed off; scores rescaled. Both are built, behind their own flags, and checked on the last 24 h (insider lookups 268/269, 9 buys; attention lookups 169, 3 spikes). Left off: with them on, a feed that finds nothing returns its points to the maximum, so signals at or above the half bar fell from 4 to 1." },
+  { name: "SEC Form 4 insider buying & Wikipedia pageviews", why: "Deferred — feed off; scores rescaled. Both are built, behind their own flags, and checked on the last 24 h (latest: insider lookups 305/306, 11 buys; attention lookups 192, 3 spikes). Left off: with them on, a feed that finds nothing returns its points to the maximum, so signals at or above the half bar fell from 6 to 2." },
 ];
 
 const KNOWN_PUBLISHER_TIER: Record<string, "A" | "B" | "C"> = {
