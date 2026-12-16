@@ -89,7 +89,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   "account is not allowed to short"; cancel → parent and both legs canceled, 0 filled; PRACTICE 0 positions, 0 open
   orders after; PILOT 0 orders ever, 0 positions before and after. Test ids use the "ANCIT-" prefix so the engine
   (which only matches "ANC-X-T###") can never adopt them. Result stored in kv `integration:X` and audit_log.
-- 16 Dec, 14:45 IST, P0-2 privacy filter. A dedicated mailbox couldn't be created; the system uses one Gmail (one
+- 16 Dec, 14:33 IST, P0-2 privacy filter. A dedicated mailbox couldn't be created; the system uses one Gmail (one
   identity, R4) with a privacy filter: only the authorised sender and pilot-related mail are stored. Every inbound email
   is sorted before storage: (a) exactly AUTHORIZED_SENDER → full processing; (b) pilot-related from anyone else (reply
   to a Message-ID we sent, "Anchorline" in subject/body, "Karthik"/"Anand" in display name) → stored, shown, never acted
@@ -101,7 +101,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   that held a personal sender address scrubbed; the stored copy of the 15 Dec PRACTICE report (sent only to
   PRACTICE_REPORT_TO, before yesterday's masking fix) had two personal senders/subjects redacted. Test email to
   PRACTICE_REPORT_TO sent and confirmed in the Inbox. Re-runnable: `npx tsx scripts/privacy-purge.ts [--apply]`.
-- 16 Dec, 15:25 IST, **P0-1 scoring v2** (after the 15 Dec practice session scored 0 trades). Score report over the
+- 16 Dec, 14:54 IST, **P0-1 scoring v2** (after the 15 Dec practice session scored 0 trades). Score report over the
   last 24 h (304 scored signals, best 66.7): average per component — trust 14.5/25 (58%), event 4.5/25 (18%),
   corroboration 0.9/15 (6%), confirmation 3.0/20 (15%), freshness 10.3/15 (69%), penalties −2.7. Corroboration was
   starving the scores: clustering only merged near-identical headlines (Jaccard ≥ 0.6), so a PR Newswire release and
@@ -122,13 +122,13 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   Replay of the last 24 h under v2: 3 signals clear the bar (GRAL 61.2 → 69.7, IRDM 66.7 → 68.1, FULT 39.2 → 60.0)
   vs 2 under v1; GRAL and IRDM arrived after the 4 pm ET close and stay candidates for tonight's open (the first hour
   looks back 18 h). Not yet implemented and still worth points: insider buys (+5) and attention spike (+3) are always 0.
-- 16 Dec, 15:45 IST, **P0-3 rehearsal archive.** The 16 condition versions created by the two grader-rehearsal runs
+- 16 Dec, 14:58 IST, **P0-3 rehearsal archive.** The 16 condition versions created by the two grader-rehearsal runs
   (v2–v17: 14 from injected [REHEARSAL] emails, 2 "restored defaults") moved to a separate `config_archive` table;
   they never governed a trade (no trades existed) and no longer appear in the live timeline. Live timeline is now
   v1 (brief defaults) → v2 (calibration: event weights, scoring rules v2; thresholds and risk unchanged). /conditions
   has a "Show rehearsal archive" toggle. `npm run rehearsal` now archives the versions it creates instead of adding a
   "restored defaults" version, and verifies live conditions are identical to before.
-- 16 Dec, 16:05 IST, **P0-4 date parsing.** Dates in a condition-change email now come from the email's own words and
+- 16 Dec, 15:02 IST, **P0-4 date parsing.** Dates in a condition-change email now come from the email's own words and
   the exchange calendar (`lib/inbox/dates.ts`), not the model: explicit dates ("31 December", "Dec 31", "December
   31st") take this year or next year once past (the old regex fallback hard-coded 2026/2027); a weekday means the next
   such day; "tomorrow (Thursday)" that disagree → both days paused + a confirm request; "by <day>'s close" → that
