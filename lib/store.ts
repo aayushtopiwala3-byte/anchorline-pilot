@@ -122,3 +122,23 @@ export async function latestFx(): Promise<{ rate: number; source: string; date: 
   if (r[0]) return { rate: r[0].usdInr, source: r[0].source, date: r[0].date };
   return { rate: Number(env("USD_INR_RATE", "84.5")), source: "fallback (USD_INR_RATE)", date: null };
 }
+
+// ---------- P0-3: rehearsal versions never stay in the live timeline ----------
+/** Move every condition version created by the grader rehearsal (rehearsal email or actor "rehearsal") above
+ *  `afterVersion` into config_archive. Returns the archived original version numbers. */
+export async function archiveRehearsalVersions(label: string, afterVersion = 1) {
+  const rows = await db().execute(sql`SELECT c.* FROM config_versions c LEFT JOIN emails_in e ON e.id = c.source_email_id
+    WHERE c.version > ${afterVersion} AND (e.rehearsal = true OR c.actor = 'rehearsal') ORDER BY c.version`);
+  const list = (rows.rows ?? []) as { version: number; params: unknown; source_email_id: number | null; created_at: string | null; effective_at: string | null; summary: string | null; changes: unknown; actor: string | null }[];
+  for (const r of list) {
+    await db().insert(schema.configArchive).values({ originalVersion: r.version, params: r.params as object, sourceEmailId: r.source_email_id, createdAt: r.created_at ? new Date(r.created_at) : null,
+      effectiveAt: r.effective_at ? new Date(r.effective_at) : null, summary: r.summary, changes: r.changes as object, actor: r.actor, label });
+    await db().delete(schema.configVersions).where(eq(schema.configVersions.version, r.version));
+  }
+  if (list.length) await audit("system", "config_versions_archived", { label, versions: list.map((r) => r.version) });
+  return list.map((r) => r.version);
+}
+
+export async function archivedConfigVersions() {
+  return db().select().from(schema.configArchive).orderBy(desc(schema.configArchive.archivedAt), desc(schema.configArchive.originalVersion));
+}

@@ -1,7 +1,7 @@
 // Grader rehearsal (§11.3 live): injects the 12-email golden set as [REHEARSAL] emails into the live inbox table,
 // runs the real inbox processor on each one (AI interpreter + deterministic overrides), checks the stored
-// classification, the conditions change and the reply, prints PASS/FAIL, then ALWAYS restores conditions to v1
-// defaults. Replies to rehearsal emails go to PRACTICE_REPORT_TO, never the faculty address; rehearsal rows are
+// classification, the conditions change and the reply, prints PASS/FAIL, then ALWAYS moves every version it created
+// to the rehearsal archive (P0-3) so the live timeline is exactly what it was before. Replies to rehearsal emails go to PRACTICE_REPORT_TO, never the faculty address; rehearsal rows are
 // hidden from the main Inbox view. Refuses to run once the PILOT book has started (unless --force).
 // Usage: npm run rehearsal
 import { config as loadEnv } from "dotenv";
@@ -60,7 +60,7 @@ async function main() {
   const { db, schema } = await import("../lib/db/client");
   const { processInbox } = await import("../lib/inbox/process");
   const { stripQuoted } = await import("../lib/inbox/imap");
-  const { createConfigVersion, getBooks, ensureConfigV1 } = await import("../lib/store");
+  const { archiveRehearsalVersions, getBooks, ensureConfigV1 } = await import("../lib/store");
   const { defaultConfig } = await import("../lib/config/schema");
   const { etDate } = await import("../lib/time");
   const { desc, eq } = await import("drizzle-orm");
@@ -71,6 +71,7 @@ async function main() {
   await ensureConfigV1();
   const latestCfg = async () => (await db().select().from(schema.configVersions).orderBy(desc(schema.configVersions.version)).limit(1))[0];
   const startVersion = (await latestCfg()).version;
+  const startParams = (await latestCfg()).params as Cfg;
   const auth = process.env.AUTHORIZED_SENDER!;
   const run = Date.now();
   const results: { c: Case; o: Outcome; pass: boolean }[] = [];
@@ -104,11 +105,11 @@ async function main() {
       console.log(`            ${o.summary?.slice(0, 220)}\n`);
     }
   } finally {
-    const pilotEnd = process.env.PILOT_END_DATE || "2026-12-23";
-    const v = await createConfigVersion(defaultConfig(pilotEnd), { summary: `Restored v1 defaults after grader rehearsal (started from v${startVersion})`, actor: "rehearsal" });
-    const now = (await latestCfg()).params as Cfg;
-    const drift = diffCfg(defaultConfig(pilotEnd) as unknown as Cfg, now);
-    console.log(`Conditions restored to v1 defaults as v${v}${Object.keys(drift).length ? ` — DRIFT: ${JSON.stringify(drift)}` : " (verified identical to defaults)"}.`);
+    const moved = await archiveRehearsalVersions(`Grader rehearsal ${new Date().toISOString().slice(0, 16)}Z`, startVersion);
+    const after = await latestCfg();
+    const drift = diffCfg(startParams, after.params as Cfg);
+    console.log(`Archived rehearsal versions ${moved.map((v) => `v${v}`).join(", ") || "none"}; live is back to v${after.version}${after.version === startVersion && !Object.keys(drift).length ? " (verified identical)" : ` — DRIFT: ${JSON.stringify(drift)}`}.`);
+    void defaultConfig;
   }
   const passed = results.filter((r) => r.pass).length;
   console.log(`\n${passed}/${results.length} passed`);

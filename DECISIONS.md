@@ -122,3 +122,9 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   Replay of the last 24 h under v2: 3 signals clear the bar (GRAL 61.2 → 69.7, IRDM 66.7 → 68.1, FULT 39.2 → 60.0)
   vs 2 under v1; GRAL and IRDM arrived after the 4 pm ET close and stay candidates for tonight's open (the first hour
   looks back 18 h). Not yet implemented and still worth points: insider buys (+5) and attention spike (+3) are always 0.
+- 16 Dec, 15:45 IST, **P0-3 rehearsal archive.** The 16 condition versions created by the two grader-rehearsal runs
+  (v2–v17: 14 from injected [REHEARSAL] emails, 2 "restored defaults") moved to a separate `config_archive` table;
+  they never governed a trade (no trades existed) and no longer appear in the live timeline. Live timeline is now
+  v1 (brief defaults) → v2 (calibration: event weights, scoring rules v2; thresholds and risk unchanged). /conditions
+  has a "Show rehearsal archive" toggle. `npm run rehearsal` now archives the versions it creates instead of adding a
+  "restored defaults" version, and verifies live conditions are identical to before.

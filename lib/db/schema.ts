@@ -234,6 +234,21 @@ export const configVersions = pgTable("config_versions", {
   actor: text("actor"),
 });
 
+// P0-3: condition versions created by the grader rehearsal live here, never in the live timeline.
+export const configArchive = pgTable("config_archive", {
+  id: serial("id").primaryKey(),
+  originalVersion: integer("original_version").notNull(),
+  params: jsonb("params").notNull(),
+  sourceEmailId: integer("source_email_id"),
+  createdAt: ts("created_at"),
+  effectiveAt: ts("effective_at"),
+  summary: text("summary"),
+  changes: jsonb("changes"),
+  actor: text("actor"),
+  label: text("label").notNull(),
+  archivedAt: ts("archived_at").defaultNow(),
+});
+
 export const emailsIn = pgTable("emails_in", {
   id: serial("id").primaryKey(),
   messageId: text("message_id").notNull().unique(),
