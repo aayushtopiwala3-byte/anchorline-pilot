@@ -58,7 +58,7 @@ first real trade); that is stated in the gap column. Trading-logic gaps are list
 | C-1 Black-box check | done | live trade Why pages (P-T001…P-T005) and news links all HTTP 200; all pages 200, no console errors, desktop + mobile, day + night; scripts/consistency.ts PASS; Audit page made scrollable on mobile |
 | C-2 Clean graded views | done | rehearsal replies hidden from Inbox Sent unless toggled; /conditions shows the live versions with an archive toggle; Simulation only in its tab; PILOT shows only its own trades (5 Alpaca orders = 5 trades, 0 mismatches — scripts/match-orders.ts) |
 | C-3 RUNBOOK | done | RUNBOOK.md |
-| C-4 Freeze | done | tag `v1.0-pilot`; commit hash and freeze time in README "Release" |
+| C-4 Freeze | done | final tag `v1.1-pilot` (after the AI-resilience change the owner asked for); first freeze `v1.0-pilot` kept; hashes and times in README "Release" |
 
 
 ## Live session, 16 Dec (PILOT day 1, from the 8:00 pm IST open)
@@ -71,6 +71,7 @@ Real breakages found after the open and fixed before the freeze (each in DECISIO
 | 20:50 | Single-fill exits stored P&L $0 | copy before sort in finalizeClose; P-T002 corrected to −$193.16 from Alpaca fills | /trades/P-T002 |
 | 21:38 | "Biotechnology" mapped to Technology | Health Care matched first; KRYS, GRAL re-mapped; R-16 re-checked ok | scripts/remap-sectors.ts; test |
 | 21:38 | /trades column "vs S&P 500" showed excess vs the sector ETF | relabelled "Excess vs benchmark (vs XLK / SPY)"; SPY figures verified at each trade's own fill and exit | /trades, Why page |
+| 21:50 | AI quota/outage could look like a breakdown; an email could wait on the interpreter | shared rate bucket + priorities, 429/timeout ladder with flash-lite fallback, email hold + ack + retry, grey/amber/red levels (owner's instruction) | tests/resilience.test.ts; /selftest AI-01…AI-04 (53/53) |
 | 21:38 | Health showed one tick's "0 entries, 0 exits" | Book activity card from the shared bookSummary | /health |
 
 PILOT at the freeze: 5 orders in Alpaca = 5 trades on /trades (IRDM, KRYS, HRMY open; QBTS closed at its stop; GRAL entry
