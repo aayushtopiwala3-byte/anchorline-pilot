@@ -300,3 +300,8 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   chain; footer link "Audit trail" (/audit: actor, action, time, hash — details stay server-side). Rows written
   between ticks show "sealing…" for up to a minute. Note: a later privacy scrub of a sealed row would (correctly)
   show as a break at that row. Test: `tests/audit-chain.test.ts` (edit one row's detail → breaks at that row).
+- 16 Dec, 17:30 IST, **V4 B-5 self-test additions.** /selftest now also runs DB-01…DB-03 (debate rule: any verified flag
+  full → half; dilution / guidance contradiction blocks half; unverified quote ignored), AC-01 (audit chain: untouched
+  verifies, an edited row breaks at that row), F-01 (Form 4: officer open-market purchase counts, sale / non-officer
+  doesn't), F-02 (Wikipedia spike ≥ 2× 30-day median), F-03 (feeds off → max 92; both on → +8 raw, max 100). R-01b,
+  R-U8, R-16, R-X9, R-X3b, R-17, P-MORE, G-07 and P0-8f were already there.

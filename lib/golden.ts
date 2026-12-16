@@ -15,6 +15,10 @@ import { entryReason, reasonGate } from "./rules/reason";
 import { classifyInbound } from "./inbox/privacy";
 import { isAuthorised, regexParse, overrideKind, applyChanges } from "./inbox/process";
 import { askRefusal } from "./ai/ask";
+import { debateBand } from "./rules/debate";
+import { GENESIS, rowHash, verifyRows, type ChainRow } from "./audit-chain";
+import { parseForm4 } from "./sources/insider";
+import { attentionSpike } from "./sources/attention";
 
 /** Alpaca calendar for Dec 2026 (24 Dec half-day, 25 Dec holiday) — matches /v2/calendar. */
 export const DEC_2026: CalDay[] = [
@@ -145,5 +149,33 @@ export function runGolden(): GoldenResult[] {
   r.push(check("N-05", "Quote not in text → not found", false, quoteFound("revenue tripled to a record", "Revenue rose 4% year on year.")));
   const g7 = scoreSignal({ ...base, ageMinutes: 60 * 48, sincePrevClose: false });
   r.push(check("N-07", "Story 2 trading days old → freshness 0", 0, g7.freshness));
+  // V4 B-5: debate rule (R-DB)
+  r.push(check("DB-01", "Debate: verified 'already priced in' takes full → half; a half-size trade stays half", ["half", "half"],
+    [debateBand("full", { red_flags: ["already_priced_in"], verified: true }).band, debateBand("half", { red_flags: ["already_priced_in"], verified: true }).band]));
+  r.push(check("DB-02", "Debate: verified dilution or guidance contradiction blocks a half-size trade", ["none", "none"],
+    [debateBand("half", { red_flags: ["dilution_or_offering"], verified: true }).band, debateBand("half", { red_flags: ["guidance_contradiction"], verified: true }).band]));
+  r.push(check("DB-03", "Debate: bear quote not found in the source → ignored; no flag → unchanged", ["half", "full"],
+    [debateBand("half", { red_flags: ["dilution_or_offering"], verified: false }).band, debateBand("full", { red_flags: ["none"], verified: true }).band]));
+  // V4 B-5: audit chain
+  {
+    const rows: ChainRow[] = [1, 2, 3].map((id) => ({ id, actor: "system", action: `a${id}`, detail: { n: id }, at: new Date(Date.UTC(2026, 11, 16, 12, id)) }));
+    let prev = GENESIS; const sealed = rows.map((x) => { const h = rowHash(prev, x); const o = { ...x, prevHash: prev, entryHash: h }; prev = h; return o; });
+    const tampered = sealed.map((x) => x.id === 2 ? { ...x, detail: { n: 99 } } : x);
+    r.push(check("AC-01", "Audit chain: untouched chain verifies; editing row 2's detail breaks at row 2", [true, 2],
+      [verifyRows(sealed, GENESIS).ok, verifyRows(tampered, GENESIS).firstBadId]));
+  }
+  // V4 B-5: insider / attention feeds and rescaling
+  {
+    const x = (code: string, off: string) => `<rptOwnerName>A B</rptOwnerName><isDirector>0</isDirector><isOfficer>${off}</isOfficer><nonDerivativeTransaction><transactionCode>${code}</transactionCode><transactionShares><value>500</value></transactionShares><transactionAcquiredDisposedCode><value>A</value></transactionAcquiredDisposedCode></nonDerivativeTransaction>`;
+    r.push(check("F-01", "Insider: officer open-market purchase (P) counts; a sale (S) or a non-officer purchase doesn't", [true, false, false],
+      [parseForm4(x("P", "1")).buy, parseForm4(x("S", "1")).buy, parseForm4(x("P", "0")).buy]));
+    r.push(check("F-02", "Attention: yesterday 250 vs 30-day median 100 → spike; 150 → no spike", [true, false],
+      [attentionSpike([...Array(30).fill(100), 250])?.spike, attentionSpike([...Array(30).fill(100), 150])?.spike]));
+    const one = { ...base, independentPublishers: 1 }; // keeps corroboration under its 15-point cap
+    const off = scoreSignal({ ...one, feeds: { insider: false, attention: false } });
+    const on = scoreSignal({ ...one, insiderBuy: true, attentionSpike: true, feeds: { insider: true, attention: true } });
+    r.push(check("F-03", "Feeds off → max 92 (rescaled); both on and positive → +8 raw, max 100", [92, 100, 8],
+      [maxAvailable({ insider: false, attention: false }), maxAvailable({ insider: true, attention: true }), +((on.raw ?? 0) - (off.raw ?? 0)).toFixed(2)]));
+  }
   return r;
 }

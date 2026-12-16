@@ -11,6 +11,8 @@ import { rulesRead, quoteFound, INJECTION_RE, POSITIVE_TYPES, DEFAULT_WEIGHTS, f
 import { scoreSignal, bandFor, biggestGap, NEAR_MISS_BAND, type Band } from "../rules/score";
 import { generateJson } from "../ai/client";
 import { runDebate, type DebateResult } from "../ai/debate";
+import { insiderBuying } from "../sources/insider";
+import { attention } from "../sources/attention";
 import { EventReadSchema, EVENT_READER_SYSTEM, EVENT_READER_V, SECOND_OPINION_SYSTEM, SECOND_OPINION_V, eventReaderUser } from "../ai/prompts";
 import { getAsset, snapshots, dailyBars, avgDollarVolume, atr14, type Snapshot, type Bar } from "../alpaca/data";
 import { profile, earningsSurprise, latestMacro } from "../sources/context";
@@ -294,12 +296,19 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
     if (corr.independentPublishers > ev.independentPublishers || corr.hasTierA !== !!ev.hasTierA) {
       await db().update(schema.events).set({ independentPublishers: corr.independentPublishers, hasTierA: corr.hasTierA }).where(eq(schema.events.id, ev.id));
     }
+    // V4 B-4: optional feeds — each capped at 4 s; a slow or failed lookup leaves the maximum (score rescaled), never blocks
+    const capped = <T,>(p: Promise<T | null>) => Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+    const [ins, att] = await Promise.all([
+      ctx.flags.insider_feed_enabled ? capped(insiderBuying(ev.ticker)) : Promise.resolve(null),
+      ctx.flags.attention_feed_enabled ? capped(attention(ev.ticker, u.asset.name)) : Promise.resolve(null),
+    ]);
     const parts = scoreSignal({
       trust, eventWeight, materiality: read.materiality, hasTierA: corr.hasTierA, independentPublishers: corr.independentPublishers,
-      insiderBuy: false, movePct, relVol, attentionSpike: false, ageMinutes: ageMin, sincePrevClose: prevCloseAt ? new Date(ev.earliestAt) > prevCloseAt : false,
+      insiderBuy: !!ins?.buy, movePct, relVol, attentionSpike: !!att?.spike, ageMinutes: ageMin, sincePrevClose: prevCloseAt ? new Date(ev.earliestAt) > prevCloseAt : false,
       isRumour: read.is_rumour, riskOff, earningsContradiction: contradiction,
-      feeds: { insider: !!ctx.flags.insider_feed_enabled, attention: !!ctx.flags.attention_feed_enabled },
+      feeds: { insider: !!ins, attention: !!att },
     });
+    if (ins?.buy && ins.evidence) parts.notes.push(`insider buy: ${ins.evidence.filer} (${ins.evidence.role}) ${ins.evidence.shares} sh on ${ins.evidence.date} (+5)`);
     if (surpriseNote) parts.notes.push(surpriseNote);
     let band: Band = bandFor(parts.total, ctx.cfg.entry_threshold_full, ctx.cfg.entry_threshold_half);
     const downgrades: string[] = [];
@@ -334,6 +343,7 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       ageMin, spy: snaps.SPY?.price ?? null, corroboratedBy: corr.matched, independentPublishers: corr.independentPublishers, hasTierA: corr.hasTierA,
       materiality: read.materiality, rulesVersion: 2,
       horizon: hp.horizon, horizonBasis: hp.basis,
+      insider: ins, attention: att,
       debate: debate ? { status: debate.status, bull: debate.bull, bear: debate.bear, outcome: debate.outcome, cost: debate.cost } : null,
       horizonAi: read.horizon_suggestion ? { suggestion: read.horizon_suggestion, quote: hq, verified: !!hq && quoteFound(hq, `${item.headline}. ${item.bodyText || ""}`) } : null,
     };

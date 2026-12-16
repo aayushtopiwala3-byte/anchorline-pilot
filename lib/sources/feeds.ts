@@ -208,3 +208,13 @@ export function ingestHalts() {
 }
 
 export const FEEDS_ENABLED = () => env("DISABLE_FEEDS") !== "1";
+
+/** V4 B-4: ticker → CIK (from the same cached SEC company list). */
+let _byTicker: { at: number; m: Map<string, string> } | null = null;
+export async function cikForTicker(ticker: string): Promise<string | null> {
+  if (!_byTicker || Date.now() - _byTicker.at > 6 * 3600_000) {
+    const m = await cikMap();
+    _byTicker = { at: Date.now(), m: new Map(Object.entries(m).map(([cik, v]) => [v.ticker.toUpperCase(), cik])) };
+  }
+  return _byTicker.m.get(ticker.toUpperCase()) ?? null;
+}
