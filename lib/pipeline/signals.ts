@@ -5,6 +5,7 @@ import { db, schema } from "../db/client";
 import { normTitle } from "../sources/common";
 import { channelTier, effectiveTrust, ensureSource, mean } from "../sources/registry";
 import { bandAfterDowngrades } from "../rules/gates";
+import { ambiguousTickerOk, isAmbiguousTicker, writtenAsTicker } from "../rules/tickers";
 import { rulesRead, quoteFound, INJECTION_RE, POSITIVE_TYPES, DEFAULT_WEIGHTS, family, type EventRead } from "../rules/read";
 import { scoreSignal, bandFor, biggestGap, NEAR_MISS_BAND, type Band } from "../rules/score";
 import { generateJson } from "../ai/client";
@@ -121,7 +122,8 @@ const SPAC = /acquisition corp/i;
 
 export function entityCheck(ticker: string, companyName: string, headline: string, body: string) {
   const hay = `${headline} ${(body || "").slice(0, 500)}`;
-  if (new RegExp(`\\b${ticker.replace(".", "\\.")}\\b`).test(hay)) return true;
+  // a bare common-word symbol ("NOW", "IT", "COST") in the text is not evidence the company is meant (R-U8)
+  if (isAmbiguousTicker(ticker) ? writtenAsTicker(ticker, hay) : new RegExp(`\\b${ticker.replace(".", "\\.")}\\b`).test(hay)) return true;
   const core = companyName.replace(/\b(inc|corp|corporation|co|ltd|plc|holdings|group|class [a-c]|common stock|ordinary shares|the|company|incorporated|n\.v\.|s\.a\.|ads|american depositary shares?)\b\.?/gi, "")
     .replace(/[^A-Za-z0-9& ]/g, " ").replace(/\s+/g, " ").trim();
   if (!core) return false;
@@ -143,6 +145,7 @@ async function universe(ev: typeof schema.events.$inferSelect, item: typeof sche
   if (cfg.blocked_tickers.map((t) => t.toUpperCase()).includes(ev.ticker)) return { ok: false, rule: "R-U6", detail: "ticker blocked by conditions" };
   if (cfg.allowed_tickers && !cfg.allowed_tickers.map((t) => t.toUpperCase()).includes(ev.ticker)) return { ok: false, rule: "R-U6", detail: "not in the allowed-tickers list" };
   if (cfg.blocked_sources.some((s) => item.channel === s || (item.publisher || "") === s || (item.author || "") === s)) return { ok: false, rule: "R-U6", detail: "source blocked by conditions" };
+  if (!ambiguousTickerOk(ev.ticker, { channel: item.channel, text: `${item.headline} ${item.bodyText || ""}`, companyName: asset.name })) return { ok: false, rule: "R-U8", detail: `ambiguous_ticker: "${ev.ticker}" is a short or common-word symbol and is not written as a ticker, tagged by the feed, or named as the company` };
   if (!entityCheck(ev.ticker, asset.name, item.headline, item.bodyText || "")) return { ok: false, rule: "R-U7", detail: `${ev.ticker} / ${asset.name} not named in the headline or first paragraph` };
   return { ok: true as const, asset, price, adv };
 }

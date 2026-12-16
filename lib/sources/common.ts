@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { XMLParser } from "fast-xml-parser";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "../db/client";
+import { ambiguousTickerOk } from "../rules/tickers";
 
 export type NewsItemIn = {
   channel: string; publisher: string | null; author: string | null; url: string;
@@ -39,12 +40,16 @@ export async function storeItems(items: NewsItemIn[]): Promise<number> {
     const id = sha(`${it.channel}|${it.url}`).slice(0, 32);
     const body = (it.bodyText || "").slice(0, 20000);
     const contentHash = sha(normTitle(it.headline) + "|" + normTitle(body.slice(0, 600))).slice(0, 24);
-    const tickers = [...new Set(it.tickers.map((t) => t.toUpperCase().trim()).filter((t) => /^[A-Z][A-Z.]{0,5}$/.test(t)))];
+    const all = [...new Set(it.tickers.map((t) => t.toUpperCase().trim()).filter((t) => /^[A-Z][A-Z.]{0,5}$/.test(t)))];
+    // R-U8: for channels that read tickers out of the text, an ambiguous symbol must be written as a ticker
+    const nameTagged = new Set(((it.raw as { nameMatched?: string[] } | null)?.nameMatched) ?? []);
+    const tickers = all.filter((t) => nameTagged.has(t) || ambiguousTickerOk(t, { channel: it.channel, text: `${it.headline} ${it.bodyText ?? ""}` }));
+    const droppedAmbiguous = all.length > 0 && tickers.length === 0;
     const r = await db().insert(schema.newsItems).values({
       id, channel: it.channel, publisher: it.publisher, author: it.author, url: it.url,
       publishedAt: it.publishedAt, tickers, headline: it.headline.slice(0, 500), bodyText: body,
       contentHash, raw: it.raw as object, status: tickers.length ? "new" : "skipped",
-      skipReason: tickers.length ? null : "no_ticker",
+      skipReason: tickers.length ? null : droppedAmbiguous ? "ambiguous_ticker" : "no_ticker",
     }).onConflictDoNothing().returning({ id: schema.newsItems.id });
     if (r.length) added++;
   }

@@ -163,9 +163,9 @@ export function ingestFda() {
     for (const it of items) {
       const title = stripHtml(txt(it.title)); const desc = stripHtml(txt(it.description));
       const hay = norm(`${title} ${desc}`);
-      const tks = wireTickers(`${title} ${desc}`);
-      if (!tks.length) for (const n of cleaned) if (hay.includes(` ${n.key} `)) { tks.push(n.ticker); if (tks.length >= 2) break; }
-      out.push({ channel: "fda", publisher: "FDA", author: null, url: txt(it.link).replace(/^http:/, "https:"), publishedAt: new Date(txt(it.pubDate) || Date.now()), tickers: tks, headline: title, bodyText: desc, raw: {} });
+      const tks = wireTickers(`${title} ${desc}`); const nameMatched: string[] = [];
+      if (!tks.length) for (const n of cleaned) if (hay.includes(` ${n.key} `)) { tks.push(n.ticker); nameMatched.push(n.ticker); if (tks.length >= 2) break; }
+      out.push({ channel: "fda", publisher: "FDA", author: null, url: txt(it.link).replace(/^http:/, "https:"), publishedAt: new Date(txt(it.pubDate) || Date.now()), tickers: tks, headline: title, bodyText: desc, raw: { nameMatched } });
     }
     return storeItems(out);
   });

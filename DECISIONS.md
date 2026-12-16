@@ -189,3 +189,9 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   and Health shows red (quick banner + a per-book "paper account (R-01b)" line). The halt clears itself if a later
   tick sees a PA account. The stored account number now follows the live one, so the same-account check uses current
   data. Test: "PA3HT12IL" passes, "3HT12IL" halts.
+- 16 Dec, 16:15 IST, **V3 P0-2 ambiguous tickers (R-U8).** `lib/rules/tickers.ts` holds the 47 short/common-word
+  symbols from the spec. For them a ticker counts only if the text writes it as a ticker ($NOW, (NYSE: NOW),
+  NYSE:NOW), the feed tags it (Alpaca symbols[], EDGAR CIK map, Finnhub symbol query), or the company's own name
+  appears. Applied at storage (text-read channels: wires, FDA — an item left with no ticker is skipped
+  `ambiguous_ticker`; FDA name matches are kept) and before scoring (rejected R-U8). The R-U7 entity check no longer
+  accepts a bare common-word symbol in the text as naming the company. Tests: tests/tickers.test.ts.
