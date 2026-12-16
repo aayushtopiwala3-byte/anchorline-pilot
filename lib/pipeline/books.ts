@@ -19,6 +19,8 @@ import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sec
 import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
 
+/** Blocks that can clear on their own (time window, pause, slots, daily loss, cash, conditions, account checks). */
+export const RETRYABLE_RULES = new Set(["R-09", "R-11", "R-05", "R-07", "R-03", "R-X8", "R-SC", "R-01", "R-02", "R-U5", "R-06"]);
 export type BookCtx = { cfg: PilotConfig; configVersion: number; cal: CalDay[]; flags: Record<string, boolean>; marketOpen: boolean; riskOff: boolean };
 type Trade = typeof schema.trades.$inferSelect;
 type Log = (msg: string, extra?: object) => void;
@@ -194,8 +196,14 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
   // eligibility window: fresh signals, plus overnight/pre-market signals during the first hour
   const openMin = hhmmToMin(day.open);
   const since = nowMin - openMin <= 60 ? new Date(Date.now() - 18 * 3600_000) : new Date(Date.now() - 90 * 60000);
+  // R-09 first: outside the entry window nothing is looked at, so nothing gets stamped (16 Dec: the first tick after the
+  // open ran at 9:30:57 ET, before 9:35, and stamped every candidate "blocked R-09" for good)
+  const endEarly = end;
+  const latestMin = Math.min(hhmmToMin(ctx.cfg.no_new_entries_after_et), hhmmToMin(day.close) - 60, today === endEarly ? hhmmToMin("13:00") : 9999);
+  if (nowMin < openMin + 5 || nowMin > latestMin) return 0;
   const cands = await db().select().from(schema.signals).where(and(eq(schema.signals.decision, "candidate"), gte(schema.signals.at, since))).orderBy(desc(schema.signals.score)).limit(25);
-  const todo = cands.filter((s) => !((s.bookResults as Record<string, unknown> | null)?.[id]));
+  // a block that depends on time or state is retried next tick; only permanent blocks (and trades) stick
+  const todo = cands.filter((s) => { const r = (s.bookResults as Record<string, { decision?: string; rule?: string }> | null)?.[id]; return !r || (r.decision === "blocked" && RETRYABLE_RULES.has(r.rule ?? "")); });
   if (!todo.length) return 0;
 
   const d = derived(ctx.cfg);

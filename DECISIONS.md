@@ -369,3 +369,10 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   16–18 Dec. Tonight's 7:15 pm PILOT report is "Pilot day 1 — trading starts at tonight's open" (overnight read, top
   candidates, conditions in force) to REPORT_TO. B-6 rehearsal not run again tonight (it now refuses once PILOT has
   started; it passed 13/13 at 17:58).
+- 16 Dec, 20:04 IST, **FIX (real breakage): no entries at the open.** The first tick after the open ran at 9:30:57 ET,
+  before the 9:35 entry window, and stamped all 10 candidates in both books "blocked R-09". A stamped candidate was
+  never looked at again, so the 18-hour first-hour look-back was lost. Cleared those R-09 stamps (10 per book) at
+  20:04 IST so the next ticks re-check them through every gate. Code: the entry window is checked before any candidate
+  is read (nothing stamped outside it), and blocks that can clear on their own (R-09 window, R-11 pause, R-05 slots,
+  R-07 daily loss, R-03 cash, R-X8, R-SC, R-01/R-02 account checks, R-U5 cooldown, R-06 already held) are retried
+  each tick. Permanent blocks and trades still stick. No risk rule changed.
