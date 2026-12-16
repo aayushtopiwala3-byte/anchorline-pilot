@@ -242,6 +242,22 @@ or has no data for a stock, its points leave the maximum and the score is rescal
 Both flags are OFF for the pilot: on the last 24 h, switching them on cut signals at or above the half bar from 4
 to 1 (a healthy feed that finds nothing returns its points to the maximum). See DECISIONS.md, B-4.
 
+### When the AI is unavailable (quota, timeouts, outages)
+AI never stops trading and never loses Karthik's email (`lib/ai/resilience.ts`):
+- **One shared budget.** Every Gemini call counts against a per-minute bucket (`GEMINI_RPM`, default 10; 80% of the
+  key's limit once a 429 names it), counted in the database so every serverless instance shares it.
+- **Priorities.** Email interpreter → event reader → reason writer → second opinion → debate → lessons/report/family →
+  Ask. Near the limit only the first three run; the rest are skipped and labelled "skipped to save quota" (not failures).
+- **Fallback ladder.** 429: honour Retry-After (if ≤ 12 s) and retry once → `gemini-3.5-flash-lite` once (separate
+  quota) → rules-only. Timeout: retry once with a shorter prompt → rules-only. Each call records its path (Health).
+- **Cache.** Same input hash, same answer: the AI is never asked twice.
+- **Emails.** If the interpreter can't run, the rules reader applies explicit instructions at once. If it isn't sure,
+  new entries are held (R-IH; exits continue), Karthik gets "Received — holding new entries until parsed", and the
+  interpreter retries every tick until it reads the email.
+- **Debate and second opinion** never downgrade when unavailable; the Why panel says "AI check unavailable — rules decided".
+- **Banner level.** A fallback that worked is a grey chip on Overview. Amber only if the rules path also failed or
+  Karthik's email has waited over 15 minutes. Red only if trading stopped.
+
 ### Privacy filter
 One Gmail is used (a dedicated mailbox couldn't be created). Only mail from the authorised sender and pilot-related
 mail is stored; everything else is reduced to a SHA-256 of its Message-ID, time and folder — never sender, subject or
