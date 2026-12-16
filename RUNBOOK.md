@@ -1,6 +1,6 @@
 # Runbook — pilot week (17–23 Dec 2026)
 
-Draft written 16 Dec (V4 C-3); finalised in Phase C. All times IST. The US session runs 8:00 pm – 2:30 am IST.
+Final for the pilot week (V4 C-3, 16 Dec; frozen at 10:00 pm IST 16 Dec). All times IST. The US session runs 8:00 pm – 2:30 am IST.
 Site: https://anchorline-pilot-theta.vercel.app · Repo: aayushtopiwala3-byte/anchorline-pilot (private).
 **This is for you to act on. The system never pauses itself on anyone's say-so except Karthik's email.**
 
@@ -12,6 +12,7 @@ Site: https://anchorline-pilot-theta.vercel.app · Repo: aayushtopiwala3-byte/an
    - margin ×1 and no shorting;
    - Pilot "account clean" before 17 Dec 8 pm, then reconciled (no orphan positions);
    - AI failures under 5% in the last hour;
+   - "Pilot readiness" card all green (before the first session) and "Audit chain verified ✓";
    - "Daily report · Pilot" shows last night's report as **sent**.
 2. **Overnight trades** (`/trades?book=P`): for each new trade open its Why page. Check:
    - the news link opens;
@@ -37,22 +38,27 @@ Site: https://anchorline-pilot-theta.vercel.app · Repo: aayushtopiwala3-byte/an
 
 Not a breakage: a quiet day with no trades; a near-miss; a stale context feed (FX, earnings) that the page labels.
 
-## How to hot-fix safely during the freeze
+## How to hot-fix safely during the freeze (from 16 Dec, 10:00 pm IST)
 
 1. Write down the time and the symptom in `DECISIONS.md` first: "17 Dec, HH:MM IST, FIX: … because …".
 2. Prefer switching off over changing code. Feature flags on `/admin` (password in `.env.local`):
    - `entries_enabled`: stops new entries; exits and brackets keep working;
    - `ai_enabled` and `second_opinion_enabled`: fall back to the rules-only read;
+   - `debate_enabled`: switches the bull/bear debate off (no downgrades from it; nothing else changes);
+   - `insider_feed_enabled` and `attention_feed_enabled`: OFF at the freeze (see DECISIONS.md, B-4). Turning one on
+     makes its points count; a healthy feed that finds nothing then lowers scores, so only turn on with a reason;
    - `reports_enabled`;
    - `inbox_enabled`;
    - `ask_enabled`.
 3. If code must change: smallest diff, then `npx tsc --noEmit && npx vitest run && npx next build`, commit, push,
    `vercel deploy --prod`. Avoid deploying between 8:00 pm and 2:30 am IST unless the breakage is live.
+   Checks after any fix: `npx tsx scripts/consistency.ts` (numbers agree across pages and the broker) and
+   `npx tsx scripts/first-hour-review.ts` (trades, links, near-misses, tick gaps, failed orders; read-only).
 4. If a deploy makes things worse, roll back to the previous production deployment:
    ```bash
    vercel rollback
    ```
-5. Re-check `/health` and `/selftest`; log the outcome in `DECISIONS.md`.
+5. Re-check `/health` (Pilot readiness card, audit chain) and `/selftest`; log the outcome in `DECISIONS.md`.
 
 ## If something goes badly wrong — pausing entries (document only; never act without me)
 
