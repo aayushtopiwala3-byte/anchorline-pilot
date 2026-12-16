@@ -74,3 +74,18 @@ describe("V3 P0-3 sector concentration (R-16)", () => {
     expect(CfgV3.parse(old).max_sector_pct).toBe(30); // older stored versions still parse
   });
 });
+
+import { trailStop } from "../lib/rules/gates";
+describe("V3 P0-5 trailing stop (R-X3b)", () => {
+  const base = { entry: 100, stopPct: 3, ratchetDone: true };
+  it("entry 100, stop distance 3%: peak 104.5 → 101.5; peak 106 → 103", () => {
+    expect(trailStop({ ...base, peak: 104.5, currentStop: 100 })).toBe(101.5);
+    expect(trailStop({ ...base, peak: 106, currentStop: 101.5 })).toBe(103);
+  });
+  it("price falls → stop never moves down; not before 1.5 × distance; not before the breakeven ratchet", () => {
+    expect(trailStop({ ...base, peak: 106, currentStop: 103 })).toBeNull();
+    expect(trailStop({ ...base, peak: 105, currentStop: 103 })).toBeNull();
+    expect(trailStop({ ...base, peak: 104.4, currentStop: 100 })).toBeNull();
+    expect(trailStop({ ...base, ratchetDone: false, peak: 110, currentStop: 97 })).toBeNull();
+  });
+});

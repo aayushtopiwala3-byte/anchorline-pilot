@@ -63,3 +63,16 @@ export function sectorBlocks(positions: SectorPos[], order: SectorPos, equity: n
   if (pct > maxPct + 1e-9) return `${k}: would be ${pct.toFixed(1)}% of the portfolio (max ${maxPct}% per sector)`;
   return null;
 }
+
+/**
+ * R-X3b trailing stop (held at the broker). Only after the breakeven ratchet (R-X3). Once the peak reaches
+ * entry + 1.5 × stop distance, the stop becomes max(entry, peak − 1 × stop distance). Returns the new stop, or null
+ * when it would not move up (it never moves down).
+ */
+export function trailStop(o: { entry: number; stopPct: number; peak: number; currentStop: number; ratchetDone: boolean }) {
+  if (!o.ratchetDone || !(o.entry > 0) || !(o.stopPct > 0)) return null;
+  const dist = o.entry * (o.stopPct / 100);
+  if (o.peak < o.entry + 1.5 * dist - 1e-9) return null;
+  const next = Math.round(Math.max(o.entry, o.peak - dist) * 100) / 100;
+  return next > o.currentStop + 0.005 ? next : null;
+}

@@ -14,7 +14,7 @@ import { applyCashFloor, bracketPrices, round2, sharesFor, stopPct as stopPctFor
 import { recentHalt, upcomingEarnings } from "../sources/context";
 import { horizonFor, sellByForHorizon, type Horizon } from "../rules/horizon";
 import { calibrationRow } from "./signals";
-import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sectorName, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
+import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sectorName, trailStop, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
 import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
 
@@ -421,7 +421,7 @@ async function manageExit(id: BookId, t: Trade, pos: Position, equity: number, c
       // re-protect the remainder with an OCO (stop + target held at the broker)
       try {
         const o = await submitOrder(id, { symbol: t.ticker, qty: String(targetQty), side: "sell", type: "limit", time_in_force: "gtc", order_class: "oco",
-          take_profit: { limit_price: (t.targetPrice ?? round2(price * 1.05)).toFixed(2) }, stop_loss: { stop_price: (t.ratchetDone ? t.entryPrice! : t.stopPrice ?? round2(price * 0.96)).toFixed(2) },
+          take_profit: { limit_price: (t.targetPrice ?? round2(price * 1.05)).toFixed(2) }, stop_loss: { stop_price: (t.ratchetDone ? Math.max(t.entryPrice!, t.stopPrice ?? 0) : t.stopPrice ?? round2(price * 0.96)).toFixed(2) },
           client_order_id: `${clientBase(t)}-OCO-${Date.now() % 100000}` });
         await saveOrder(id, t.id, o, "oco");
       } catch (e) { log(`${t.id}: OCO re-protect failed: ${(e as Error).message}`); }
@@ -436,10 +436,32 @@ async function manageExit(id: BookId, t: Trade, pos: Position, equity: number, c
     const stopLeg = open.find((o) => o.symbol === t.ticker && o.side === "sell" && (o.type === "stop" || o.type === "stop_limit"));
     if (stopLeg) {
       try {
-        await replaceOrder(id, stopLeg.id, { stop_price: t.entryPrice.toFixed(2) });
+        const ro = await replaceOrder(id, stopLeg.id, { stop_price: t.entryPrice.toFixed(2) });
+        await saveOrder(id, t.id, ro, "ratchet_stop");
         await db().update(schema.trades).set({ ratchetDone: true, stopPrice: t.entryPrice }).where(eq(schema.trades.id, t.id));
         log(`${t.id}: R-X3 stop raised to breakeven ${t.entryPrice}`);
       } catch (e) { log(`${t.id}: ratchet failed: ${(e as Error).message}`); }
+    }
+  }
+  // R-X3b trailing stop at the broker: track the peak; at most one upward replacement per minute
+  if (t.entryPrice && t.stopPct) {
+    const peak = Math.max(t.peakPrice ?? t.entryPrice, price);
+    if (peak > (t.peakPrice ?? 0) + 1e-9) await db().update(schema.trades).set({ peakPrice: peak }).where(eq(schema.trades.id, t.id));
+    const curStop = t.stopPrice ?? 0;
+    const next = trailStop({ entry: t.entryPrice, stopPct: t.stopPct, peak, currentStop: curStop, ratchetDone: !!t.ratchetDone });
+    const due = !t.trailUpdatedAt || Date.now() - new Date(t.trailUpdatedAt).getTime() >= 60_000;
+    if (next !== null && due && next < price) {
+      const open = await listOrders(id, { status: "open", nested: "false", symbols: t.ticker });
+      const stopLeg = open.find((o) => o.symbol === t.ticker && o.side === "sell" && (o.type === "stop" || o.type === "stop_limit"));
+      if (stopLeg && Number(stopLeg.stop_price) < next) {
+        try {
+          const o = await replaceOrder(id, stopLeg.id, { stop_price: next.toFixed(2) });
+          await saveOrder(id, t.id, o, "trail_stop");
+          await db().update(schema.trades).set({ stopPrice: next, trailCount: (t.trailCount ?? 0) + 1, trailUpdatedAt: new Date() }).where(eq(schema.trades.id, t.id));
+          await audit("system", "trail_stop", { tradeId: t.id, from: Number(stopLeg.stop_price), to: next, peak, replaced: stopLeg.id, newOrder: o.id });
+          log(`${t.id}: R-X3b trailing stop ${stopLeg.stop_price} → ${next} (peak ${peak})`);
+        } catch (e) { log(`${t.id}: trailing stop replace failed: ${(e as Error).message}`); }
+      }
     }
   }
   return false;
@@ -461,7 +483,7 @@ async function finalizeClose(id: BookId, t: Trade, snaps: Record<string, { price
   if (final) {
     const m = final.client_order_id?.match(/-EXIT-([A-Z]+)/);
     if (m) rule = EXIT_RULE[m[1]] ?? "R-X5";
-    else if (final.type === "stop" || final.type === "stop_limit") rule = t.ratchetDone ? "R-X1 (breakeven stop, R-X3)" : "R-X1";
+    else if (final.type === "stop" || final.type === "stop_limit") rule = (t.trailCount ?? 0) > 0 ? "R-X1 (trailing stop, R-X3b)" : t.ratchetDone ? "R-X1 (breakeven stop, R-X3)" : "R-X1";
     else if (final.type === "limit") rule = "R-X2";
   }
   const entryCost = t.entryPrice! * (fq || Number(t.qty));

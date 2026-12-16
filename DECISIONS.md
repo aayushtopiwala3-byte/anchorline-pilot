@@ -214,3 +214,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   12:45 pm on half-days) and count as completed trades; MULTI_DAY keeps the max-hold rule. The AI reader now returns
   an optional horizon suggestion with a verbatim quote (prompt event-reader-v2); it is shown in the Why panel with
   "shown only, never decides". Tests: tests/horizon.test.ts; R-X9 on /selftest.
+- 16 Dec, 16:20 IST, **V3 P0-5 trailing stop (R-X3b), held at the broker.** `trailStop()` in `lib/rules/gates.ts`:
+  only after the breakeven ratchet (R-X3), once the peak (highest last-trade price seen by the every-minute tick,
+  stored as `trades.peak_price`) reaches entry + 1.5 × stop distance, the broker stop leg is replaced (Alpaca PATCH)
+  with max(entry, peak − 1 × stop distance), rounded to the cent. At most one replacement per minute
+  (`trail_updated_at`), only upward, and never at or above the current price. Each replacement is saved in `orders`
+  (purpose `trail_stop`; the breakeven replacement is now saved too, purpose `ratchet_stop`) and in the audit log. A
+  stop fill after trailing is labelled "R-X1 (trailing stop, R-X3b)". The trim path's OCO re-protect now keeps the
+  trailed stop instead of dropping back to breakeven. Tests in tests/golden.test.ts; R-X3b on /selftest.

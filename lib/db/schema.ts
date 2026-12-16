@@ -200,6 +200,10 @@ export const trades = pgTable("trades", {
   sourceKey: text("source_key"),
   trustAtEntry: doublePrecision("trust_at_entry"),
   ratchetDone: boolean("ratchet_done").default(false),
+  /** V3 R-X3b trailing stop */
+  peakPrice: doublePrecision("peak_price"),
+  trailCount: integer("trail_count").default(0),
+  trailUpdatedAt: ts("trail_updated_at"),
   learned: boolean("learned").default(false),
   trimmed: boolean("trimmed").default(false),
   notes: jsonb("notes"),
