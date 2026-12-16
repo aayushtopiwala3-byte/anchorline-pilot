@@ -47,7 +47,7 @@ export default async function OwnerPage({ searchParams }: { searchParams: Promis
       <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <Card title="Ready for real money?" action={<Chip tone={ready.verdict === "PASS" ? "good" : "warn"} className="px-3 py-1 text-[14px] font-semibold">{ready.verdict}</Chip>} sub="Pilot book only. Rules, not opinion.">
           <ul className="space-y-2">
-            {ready.checks.map((c) => <li key={c.name} className="flex items-start gap-2.5 text-[13.5px]"><span className={c.pass ? "text-good" : "text-bad"}>{c.pass ? "✓" : "✗"}</span><div><div className="font-medium">{c.name}</div><div className="text-[12.5px] text-muted">{c.detail}</div></div></li>)}
+            {ready.checks.map((c) => <li key={c.name} className="flex items-start gap-2.5 text-[13.5px]"><span className={c.na ? "text-muted" : c.pass ? "text-good" : "text-bad"}>{c.na ? "—" : c.pass ? "✓" : "✗"}</span><div><div className="font-medium">{c.name}</div><div className="text-[12.5px] text-muted">{c.detail}</div></div></li>)}
           </ul>
           <p className="mt-3 text-[12px] italic text-muted">{ready.footnote}</p>
         </Card>

@@ -192,11 +192,13 @@ export async function costTotals() {
 // ---------------- readiness (§5.11) ----------------
 export async function readiness() {
   const s = await bookSummary("P");
-  const checks: { name: string; pass: boolean; detail: string }[] = [];
+  const checks: { name: string; pass: boolean; detail: string; na?: boolean }[] = [];
   checks.push({ name: "≥ 20 completed trades", pass: s.completedCount >= 20, detail: s.completedCount >= 20 ? `${s.completedCount} completed` : `${20 - s.completedCount} more completed trades needed (${s.completedCount}/20)` });
   checks.push({ name: "Zero rule breaches", pass: s.breaches.length === 0, detail: s.breaches.length ? s.breaches.join("; ") : "none" });
   checks.push({ name: "Every trade has a working link", pass: s.tradesWithoutLink === 0, detail: s.tradesWithoutLink ? `${s.tradesWithoutLink} without a link` : "all links checked before entry (R-12)" });
-  checks.push({ name: "Beat the S&P 500", pass: s.excess !== null && s.excess > 0, detail: s.excess === null ? "not enough data yet" : `${s.excess >= 0 ? "+" : ""}${s.excess.toFixed(2)}% vs S&P 500` });
+  // P1-4: sitting in cash while the index falls is not "beating" it — needs at least one completed trade
+  if (s.completedCount < 1) checks.push({ name: "Beat the S&P 500", pass: false, na: true, detail: "— (no trades yet)" });
+  else checks.push({ name: "Beat the S&P 500", pass: s.excess !== null && s.excess > 0, detail: s.excess === null ? "not enough data yet" : `${s.excess >= 0 ? "+" : ""}${s.excess.toFixed(2)}% vs S&P 500 (${s.completedCount} completed trade${s.completedCount === 1 ? "" : "s"})` });
   checks.push({ name: `Max drawdown < ${s.cfg.readiness_max_drawdown_pct}%`, pass: s.maxDrawdownPct < s.cfg.readiness_max_drawdown_pct, detail: `${s.maxDrawdownPct.toFixed(2)}%` });
   checks.push({ name: "No unreconciled positions", pass: s.unreconciled === 0, detail: s.unreconciled ? `${s.unreconciled} unreconciled` : "all matched" });
   const gaps = await missedTickMinutes();
