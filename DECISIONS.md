@@ -101,3 +101,24 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   that held a personal sender address scrubbed; the stored copy of the 15 Dec PRACTICE report (sent only to
   PRACTICE_REPORT_TO, before yesterday's masking fix) had two personal senders/subjects redacted. Test email to
   PRACTICE_REPORT_TO sent and confirmed in the Inbox. Re-runnable: `npx tsx scripts/privacy-purge.ts [--apply]`.
+- 16 Dec, 15:25 IST, **P0-1 scoring v2** (after the 15 Dec practice session scored 0 trades). Score report over the
+  last 24 h (304 scored signals, best 66.7): average per component — trust 14.5/25 (58%), event 4.5/25 (18%),
+  corroboration 0.9/15 (6%), confirmation 3.0/20 (15%), freshness 10.3/15 (69%), penalties −2.7. Corroboration was
+  starving the scores: clustering only merged near-identical headlines (Jaccard ≥ 0.6), so a PR Newswire release and
+  the Benzinga story about it never corroborated; 12 of the 14 signals scoring ≥ 45 had zero corroboration. Event
+  strength was second (most items are low-weight types). Changes: (1) corroboration check at scoring time — other
+  publishers with the same ticker within −12 h/+6 h and the same event family by the rules read (or headline overlap
+  ≥ 0.3) count, Tier A items set Tier A; (2) risk-off no longer subtracts 10 points — it already halves size and blocks
+  full size (golden G-13 updated to the v2 rule); (3) near-miss = within 15 points of the half bar (288 lower scores
+  relabelled SCORE_LOW; 14 real near-misses remain, shadow-tracked, listed on /trades); (4) calibration run
+  (90 days, 699 positive single-ticker events). The brief's formula clamp(0.2 + 6 × median 2-day excess, 0.1, 1.0) is
+  mis-scaled: with excess as a fraction every type lands in 0.17–0.28 (weaker than the weakest default), as a
+  percentage almost all hit 1.0. We keep intercept, clamp and ordering with slope 60 per unit (0.6 per percentage
+  point). Weights old → new (n): guidance_raise 0.9 → 0.98 (34), buyback 0.5 → 0.89 (106), fda_approval 0.9 → 0.74
+  (17), mna_target 0.9 → 0.47 (28 — the price has usually jumped before the next open), contract_win 0.6 → 0.35 (62),
+  product_launch 0.3 → 0.22 (58), analyst_upgrade 0.3 → 0.21 (213), dividend_increase 0.4 → 0.1 (33),
+  exec_appointment 0.2 → 0.1 (102); earnings_beat (n=4) and other_positive (n=0) keep defaults. Thresholds unchanged
+  (half 60, full 70): the brief allows 60–80 and the floor never moves; the replay shows the bar was not the problem.
+  Replay of the last 24 h under v2: 3 signals clear the bar (GRAL 61.2 → 69.7, IRDM 66.7 → 68.1, FULT 39.2 → 60.0)
+  vs 2 under v1; GRAL and IRDM arrived after the 4 pm ET close and stay candidates for tonight's open (the first hour
+  looks back 18 h). Not yet implemented and still worth points: insider buys (+5) and attention spike (+3) are always 0.

@@ -5,7 +5,7 @@ import { db, schema } from "../db/client";
 import { normTitle } from "../sources/common";
 import { channelTier, effectiveTrust, ensureSource, mean } from "../sources/registry";
 import { rulesRead, quoteFound, INJECTION_RE, POSITIVE_TYPES, DEFAULT_WEIGHTS, family, type EventRead } from "../rules/read";
-import { scoreSignal, bandFor, biggestGap, type Band } from "../rules/score";
+import { scoreSignal, bandFor, biggestGap, NEAR_MISS_BAND, type Band } from "../rules/score";
 import { generateJson } from "../ai/client";
 import { EventReadSchema, EVENT_READER_SYSTEM, EVENT_READER_V, SECOND_OPINION_SYSTEM, SECOND_OPINION_V, eventReaderUser } from "../ai/prompts";
 import { getAsset, snapshots, dailyBars, avgDollarVolume, atr14, type Snapshot, type Bar } from "../alpaca/data";
@@ -22,6 +22,32 @@ const jaccard = (a: string, b: string) => {
   let inter = 0; for (const x of A) if (B.has(x)) inter++;
   return inter / (A.size + B.size - inter);
 };
+
+// ---------------- R-S1 corroboration check (v2 rules, P0-1) ----------------
+// Clustering only merges near-identical headlines (Jaccard ≥ 0.6), so a press release on PR Newswire and the Benzinga
+// story about it almost never merged and corroboration stayed 0. At scoring time we now look for OTHER publishers that
+// carried the same ticker within 12 h before / 6 h after the event and whose own rules-read is the same event family
+// (or whose headline overlaps ≥ 0.3). Each extra publisher counts once; any Tier A item (8-K, wire, FDA) sets Tier A.
+export async function corroborate(ev: { ticker: string; earliestAt: Date | string; itemIds: string[]; publishers: string[]; hasTierA: boolean | null }, read: EventRead, headline: string) {
+  const t0 = new Date(ev.earliestAt).getTime();
+  const others = await db().select({ id: schema.newsItems.id, channel: schema.newsItems.channel, publisher: schema.newsItems.publisher, headline: schema.newsItems.headline, body: schema.newsItems.bodyText, tickers: schema.newsItems.tickers })
+    .from(schema.newsItems)
+    .where(and(sql`${schema.newsItems.tickers} @> ARRAY[${ev.ticker}]::text[]`, gte(schema.newsItems.publishedAt, new Date(t0 - 12 * 3600_000)), sql`${schema.newsItems.publishedAt} <= ${new Date(t0 + 6 * 3600_000).toISOString()}`))
+    .limit(40);
+  const pubs = new Set(ev.publishers); let tierA = !!ev.hasTierA; const matched: string[] = [];
+  const nt = normTitle(headline); const fam = family(read.event_type);
+  for (const o of others) {
+    if (ev.itemIds.includes(o.id)) continue;
+    const pub = o.publisher || o.channel;
+    if (pubs.has(pub) && !(channelTier(o.channel) === "A" && !tierA)) continue;
+    const rr = rulesRead({ channel: o.channel, headline: o.headline, body: (o.body || "").slice(0, 1500), tickers: o.tickers });
+    const same = (rr.direction === read.direction && family(rr.event_type) === fam && rr.event_type !== "neutral") || jaccard(normTitle(o.headline), nt) >= 0.3;
+    if (!same) continue;
+    if (!pubs.has(pub)) { pubs.add(pub); matched.push(pub); }
+    if (channelTier(o.channel) === "A") tierA = true;
+  }
+  return { independentPublishers: pubs.size, hasTierA: tierA, matched };
+}
 
 // ---------------- R-S2 clustering ----------------
 export async function clusterNew(limit = 150, budgetMs = 15000) {
@@ -215,7 +241,7 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
     if (!read.is_new_information) {
       const prior = await db().select({ id: schema.events.id }).from(schema.events).where(and(eq(schema.events.ticker, ev.ticker), eq(schema.events.eventType, read.event_type),
         gte(schema.events.createdAt, new Date(Date.now() - 7 * 86400_000)), sql`${schema.events.id} <> ${ev.id}`)).limit(1);
-      await recordSignal(ev, read, null, "near_miss", "R-S5", prior.length ? "not new — same ticker and event type in the last 7 days" : "not new information (recap)", ctx, {});
+      await recordSignal(ev, read, null, "rejected", "R-S5", prior.length ? "not new — same ticker and event type in the last 7 days" : "not new information (recap)", ctx, {});
       await setEvent(ev.id, "scored", null); continue;
     }
 
@@ -247,8 +273,12 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       }
     }
     const riskOff = !!macro?.riskOff;
+    const corr = await corroborate(ev, read, item.headline).catch(() => ({ independentPublishers: ev.independentPublishers, hasTierA: !!ev.hasTierA, matched: [] as string[] }));
+    if (corr.independentPublishers > ev.independentPublishers || corr.hasTierA !== !!ev.hasTierA) {
+      await db().update(schema.events).set({ independentPublishers: corr.independentPublishers, hasTierA: corr.hasTierA }).where(eq(schema.events.id, ev.id));
+    }
     const parts = scoreSignal({
-      trust, eventWeight, materiality: read.materiality, hasTierA: ev.hasTierA, independentPublishers: ev.independentPublishers,
+      trust, eventWeight, materiality: read.materiality, hasTierA: corr.hasTierA, independentPublishers: corr.independentPublishers,
       insiderBuy: false, movePct, relVol, attentionSpike: false, ageMinutes: ageMin, sincePrevClose: prevCloseAt ? new Date(ev.earliestAt) > prevCloseAt : false,
       isRumour: read.is_rumour, riskOff, earningsContradiction: contradiction,
     });
@@ -258,7 +288,7 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
     let second: Awaited<ReturnType<typeof secondOpinion>> | null = null;
     if (band === "full") {
       if (primarySrc.status === "probation") downgrades.push("source on probation");
-      if (!ev.hasTierA && ev.independentPublishers < 2) downgrades.push("R-S1 single Tier B/C source, no corroboration");
+      if (!corr.hasTierA && corr.independentPublishers < 2) downgrades.push("R-S1 single Tier B/C source, no corroboration");
       if (read.is_rumour) downgrades.push("rumour");
       if (riskOff) downgrades.push("risk-off regime");
       if (useAi && ctx.cfg.second_opinion_enabled && ctx.flags.second_opinion_enabled && r.mode === "ai") {
@@ -275,7 +305,8 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       eventWeight, readMode: r.mode, injection: r.injection, downgrades, riskOff, vix: macro?.vix ?? null,
       second: second?.available ? { agree: second.agree, read: second.read } : null,
       read, url: item.url, headline: item.headline, publishedAt: ev.earliestAt, channel: item.channel, publisher: item.publisher, author: item.author,
-      ageMin, spy: snaps.SPY?.price ?? null,
+      ageMin, spy: snaps.SPY?.price ?? null, corroboratedBy: corr.matched, independentPublishers: corr.independentPublishers, hasTierA: corr.hasTierA,
+      materiality: read.materiality, rulesVersion: 2,
     };
     if (primarySrc.status === "red_flag") {
       const sid = await recordSignal(ev, read, parts, "rejected", "R-S6", "primary source is red-flagged — it can only corroborate; shadow-tracked", ctx, context, band, true);
@@ -284,8 +315,9 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
     }
     if (band === "none") {
       const gap = biggestGap(parts, ctx.cfg.entry_threshold_half);
-      const sid = await recordSignal(ev, read, parts, "near_miss", "SCORE", `score ${parts.total.toFixed(1)} < ${ctx.cfg.entry_threshold_half}; needed ${gap.need} more points — biggest gap: ${gap.component}`, ctx, context, band, parts.total >= 50);
-      if (parts.total >= 50) await shadowTrack(sid, ev.ticker, "near_miss", primarySrc.key, snap?.price ?? null, parts.total, ctx);
+      const near = parts.total >= ctx.cfg.entry_threshold_half - NEAR_MISS_BAND;
+      const sid = await recordSignal(ev, read, parts, near ? "near_miss" : "rejected", near ? "SCORE" : "SCORE_LOW", `score ${parts.total.toFixed(1)} < ${ctx.cfg.entry_threshold_half}; needed ${gap.need} more points — biggest gap: ${gap.component}`, ctx, context, band, near);
+      if (near) await shadowTrack(sid, ev.ticker, "near_miss", primarySrc.key, snap?.price ?? null, parts.total, ctx);
       await setEvent(ev.id, "scored", null); signals++; continue;
     }
     await recordSignal(ev, read, parts, "candidate", null, null, ctx, context, band);

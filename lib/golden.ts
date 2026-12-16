@@ -64,8 +64,8 @@ export function runGolden(): GoldenResult[] {
   r.push(check("G-09", "Daily P&L −3.1% blocks entries (halt 3%)", true, dailyLossBlocks(-3.1, 3)));
   // G-10 config v2 limit 5
   r.push(check("G-10", "Limit 5% while holding 8.6% → trim to 4%; entry cap 4%", [4, 4], [trimTarget(8.6, 5), derived({ ...defaultConfig("2026-12-23"), position_limit_pct: 5 }).entryCapPct]));
-  // G-13 regime
-  r.push(check("G-13", "VIX 27 → risk-off; score −10", [true, -10], [riskOff(27, 25, false, 0), scoreSignal({ ...base, riskOff: true }).penalties]));
+  // G-13 regime (v2 rules, 16 Dec: risk-off halves size and blocks full size; it no longer subtracts 10 points)
+  r.push(check("G-13", "VIX 27 → risk-off; no score penalty (v2 — size ×0.5 instead)", [true, 0], [riskOff(27, 25, false, 0), scoreSignal({ ...base, riskOff: true }).penalties]));
   // G-15 weeks
   const w = weekWindowsPure(DEC_2026, ["2026-12-15", "2026-12-18"], ["2026-12-17", "2026-12-31"]);
   r.push(check("G-15", "Week 0 = 4 days; Week 1 = 17,18,21,22,23; Week 2 = 24,28,29,30,31", [4, ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]], [w[0].days.length, w[1].days, w[2].days]));

@@ -15,12 +15,17 @@ async function main() {
   const { db, schema } = await import("../lib/db/client");
   const { eq } = await import("drizzle-orm");
   const apply = process.argv.includes("--apply");
+  const SLOPE = Number(process.env.CAL_SLOPE || 60);
   const DAYS = Number(process.env.CAL_DAYS || 90);
   const end = new Date(); end.setUTCDate(end.getUTCDate() - 4);
   const start = new Date(end.getTime() - DAYS * 86400_000);
   type N = { id: number; headline: string; summary?: string; symbols: string[]; created_at: string };
-  const events: { ticker: string; type: string; date: string }[] = [];
+  const fs = await import("node:fs");
+  const CACHE = process.env.CAL_CACHE || "";
+  let events: { ticker: string; type: string; date: string }[] = [];
   const seen = new Set<string>();
+  if (CACHE && fs.existsSync(CACHE)) { events = JSON.parse(fs.readFileSync(CACHE, "utf8")); console.log(`loaded ${events.length} events from cache`); }
+  else {
   console.log(`Replaying Alpaca news ${start.toISOString().slice(0, 10)} → ${end.toISOString().slice(0, 10)} (rules-only)…`);
   for (let d = new Date(start); d < end; d = new Date(d.getTime() + 86400_000)) {
     const day = d.toISOString().slice(0, 10);
@@ -42,9 +47,25 @@ async function main() {
     }
     process.stdout.write(".");
   }
+  if (CACHE) fs.writeFileSync(CACHE, JSON.stringify(events));
+  }
   console.log(`\n${events.length} positive single-ticker events.`);
-  const tickers = [...new Set(events.map((e) => e.ticker))].slice(0, 600);
-  const bars = await barsRange([...tickers, "SPY"], start.toISOString().slice(0, 10), new Date().toISOString().slice(0, 10));
+  const tickers = [...new Set(events.map((e) => e.ticker))].filter((t) => /^[A-Z]{1,5}(\.[A-Z])?$/.test(t)).slice(0, 600);
+  // free data plan: SIP bars can't include the last 15 minutes → end yesterday. Unknown symbols are dropped.
+  const endDay = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
+  const bars: Record<string, { t: string; o: number; c: number }[]> = {};
+  const all = [...tickers, "SPY"];
+  for (let i = 0; i < all.length; i += 50) {
+    let chunk = all.slice(i, i + 50);
+    for (let tries = 0; tries < 10 && chunk.length; tries++) {
+      try { Object.assign(bars, await barsRange(chunk, start.toISOString().slice(0, 10), endDay)); break; }
+      catch (e) {
+        const m = /invalid symbol: ([A-Z0-9.\-]+)/.exec(String((e as Error).message));
+        if (!m) throw e;
+        chunk = chunk.filter((t) => t !== m[1]);
+      }
+    }
+  }
   const idx = (b: { t: string }[], date: string) => b.findIndex((x) => x.t.slice(0, 10) > date); // next session after the news day
   const byType: Record<string, { d1: number[]; d2: number[]; d3: number[] }> = {};
   const spy = bars.SPY || [];
@@ -62,11 +83,14 @@ async function main() {
     const t = byType[type] || { d1: [], d2: [], d3: [] };
     const m2 = median(t.d2); const n = t.d2.length;
     const oldW = DEFAULT_WEIGHTS[type];
-    const newW = n >= 15 && m2 !== null ? +clamp(0.2 + 6 * m2, 0.1, 1.0).toFixed(2) : oldW;
+    // §5.15 says clamp(0.2 + 6 × median 2-day excess, 0.1, 1.0). With excess as a fraction (≈0.01) every type lands in
+    // 0.17–0.28 — below the weakest default — and with excess in % nearly all hit 1.0. We keep the intercept, clamp and
+    // ordering and use slope 60 per unit (= 0.6 per percentage point): +1.3% → ~1.0, 0% → 0.2, negative → 0.1.
+    const newW = n >= 15 && m2 !== null ? +clamp(0.2 + SLOPE * m2, 0.1, 1.0).toFixed(2) : oldW;
     return { type, n, median1d: median(t.d1), median2d: m2, median3d: median(t.d3), hitRate: n ? t.d2.filter((x) => x > 0).length / n : null, oldWeight: oldW, newWeight: newW, applied: apply && n >= 15 };
   });
   console.table(rows.map((r) => ({ type: r.type, n: r.n, med2d: r.median2d === null ? "—" : (r.median2d * 100).toFixed(2) + "%", hit: r.hitRate === null ? "—" : (r.hitRate * 100).toFixed(0) + "%", old: r.oldWeight, new: r.newWeight })));
-  await db().insert(schema.calibrationRuns).values({ window: `${start.toISOString().slice(0, 10)}→${end.toISOString().slice(0, 10)}`, results: { rows, events: events.length, note: "rules-only replay of Alpaca news; thresholds/risk unchanged" } });
+  await db().insert(schema.calibrationRuns).values({ window: `${start.toISOString().slice(0, 10)}→${end.toISOString().slice(0, 10)}`, results: { rows, events: events.length, note: `rules-only replay of Alpaca news; weight = clamp(0.2 + ${SLOPE} × median 2-day excess, 0.1, 1.0), n ≥ 15; risk parameters unchanged`, slope: SLOPE } });
   if (apply) for (const r of rows.filter((x) => x.applied)) await db().update(schema.eventTypeStats).set({ calibratedWeight: r.newWeight, calibratedN: r.n }).where(eq(schema.eventTypeStats.type, r.type));
   console.log(apply ? "Calibrated weights written (n ≥ 15 only)." : "Dry run stored. Re-run with --apply to write weights.");
 }

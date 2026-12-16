@@ -329,3 +329,48 @@ export async function briefData() {
   const plans = Math.min(candidates.length, Math.max(0, ...perBook.filter((b) => b.active).map((b) => b.slots)));
   return { since, items: Number(items[0]?.c ?? 0), sigs, candidates, earnings, macro, halts, sellToday, perBook, plans, cfg };
 }
+
+// ---------------- P0-1 score report: what the last 24 h of scores looked like, component by component ----------------
+export const SCORE_MAX = { trust: 25, event: 25, corroboration: 15, confirmation: 20, freshness: 15 } as const;
+export type ScoreComp = keyof typeof SCORE_MAX;
+export const COMP_LABEL: Record<ScoreComp, string> = { trust: "Source trust", event: "Event strength", corroboration: "Corroboration", confirmation: "Market confirmation", freshness: "Freshness" };
+
+export async function scoreReport(hours = 24) {
+  const since = new Date(Date.now() - hours * 3600_000);
+  const cfg = (await currentConfig()).params;
+  const rows = await db().select().from(schema.signals).where(and(gte(schema.signals.at, since), sql`${schema.signals.score} IS NOT NULL`)).orderBy(desc(schema.signals.score));
+  type C = Record<string, number> & { penalties?: number };
+  const comps = (Object.keys(SCORE_MAX) as ScoreComp[]).map((k) => {
+    const vals = rows.map((r) => Number(((r.components ?? {}) as C)[k] ?? 0));
+    const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+    return { key: k, label: COMP_LABEL[k], max: SCORE_MAX[k], avg, share: avg / SCORE_MAX[k], zeroShare: vals.length ? vals.filter((v) => v === 0).length / vals.length : 0 };
+  });
+  const penAvg = rows.length ? rows.reduce((a, r) => a + Number(((r.components ?? {}) as C).penalties ?? 0), 0) / rows.length : 0;
+  const starving = [...comps].sort((a, b) => a.share - b.share)[0];
+  const half = cfg.entry_threshold_half, full = cfg.entry_threshold_full;
+  const buckets = [
+    { key: `< ${half - 15}`, n: rows.filter((r) => (r.score ?? 0) < half - 15).length },
+    { key: `${half - 15}–${half - 0.01 > 0 ? half - 1 : half}`, n: rows.filter((r) => (r.score ?? 0) >= half - 15 && (r.score ?? 0) < half).length },
+    { key: `${half}–${full - 1} (half size)`, n: rows.filter((r) => (r.score ?? 0) >= half && (r.score ?? 0) < full).length },
+    { key: `≥ ${full} (full size)`, n: rows.filter((r) => (r.score ?? 0) >= full).length },
+  ];
+  const top = rows.slice(0, 10).map((r) => {
+    const c = (r.context ?? {}) as { headline?: string; url?: string; read?: { event_type?: string } };
+    return { id: r.id, ticker: r.ticker, score: r.score ?? 0, decision: r.decision, rule: r.rejectRule, detail: r.rejectDetail, components: (r.components ?? {}) as C, headline: c.headline ?? "", url: c.url ?? null, type: c.read?.event_type ?? "", at: r.at };
+  });
+  const allSignals = Number((await db().select({ c: sql<number>`count(*)` }).from(schema.signals).where(gte(schema.signals.at, since)))[0]?.c ?? 0);
+  return { hours, since, n: rows.length, allSignals, comps, penAvg, starving, buckets, top, half, full, best: rows[0]?.score ?? null };
+}
+
+/** Near-misses: scored within NEAR_MISS_BAND of the half bar but below it. Shadow outcome attached when known. */
+export async function recentNearMisses(hours = 72, limit = 40) {
+  const since = new Date(Date.now() - hours * 3600_000);
+  const rows = await db().select().from(schema.signals).where(and(eq(schema.signals.decision, "near_miss"), gte(schema.signals.at, since), sql`${schema.signals.score} IS NOT NULL`)).orderBy(desc(schema.signals.at)).limit(limit);
+  const sh = rows.length ? await db().select().from(schema.shadows).where(inArray(schema.shadows.signalId, rows.map((r) => r.id))) : [];
+  const byId = new Map(sh.map((s) => [s.signalId, s]));
+  return rows.map((r) => {
+    const c = (r.context ?? {}) as { headline?: string; url?: string; read?: { event_type?: string }; trustSource?: string };
+    const s = byId.get(r.id);
+    return { id: r.id, ticker: r.ticker, score: r.score ?? 0, detail: r.rejectDetail, headline: c.headline ?? "", url: c.url ?? null, type: c.read?.event_type ?? "", source: c.trustSource ?? "", at: r.at, shadowExcess: s?.excess ?? null };
+  });
+}

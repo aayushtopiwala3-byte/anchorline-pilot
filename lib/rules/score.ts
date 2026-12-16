@@ -1,4 +1,10 @@
 // §5.4 Signal score 0–100. Pure; every component is returned for the Why panel.
+// v2 rules (16 Dec, P0-1): a risk-off market no longer subtracts 10 points. Risk-off already halves every position
+// and blocks full size, so the score penalty counted the same risk twice and starved the scores on risk-off days.
+
+export const RULES_VERSION = 2;
+/** A scored signal within this many points of the half-size bar is a near-miss (shown and shadow-tracked). */
+export const NEAR_MISS_BAND = 15;
 
 export type ScoreInput = {
   trust: number; // effective trust 0–1
@@ -48,7 +54,7 @@ export function scoreSignal(i: ScoreInput): ScoreParts {
 
   let pen = 0;
   if (i.isRumour) { pen -= 20; notes.push("rumour wording (−20)"); }
-  if (i.riskOff) { pen -= 10; notes.push("market risk-off today (−10)"); }
+  if (i.riskOff) notes.push("market risk-off today: size halved, no full size (no score penalty in v2 rules)");
   if (i.earningsContradiction) { pen -= 15; notes.push("text contradicts reported earnings surprise (−15)"); }
 
   const total = Math.max(0, trust + event + corr + conf + fresh + pen);

@@ -6,6 +6,7 @@ import { PageHead, Card, Chip, TickerMark, Empty, ErrorBox, A } from "@/componen
 import { usdSigned, pctSigned, pct } from "@/lib/fmt";
 import { fmtIst, etDate } from "@/lib/time";
 import { EVENT_LABEL } from "@/lib/rules/read";
+import { ScoreReportPanel, NearMissPanel } from "@/components/score-report";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export default async function Trades({ searchParams }: { searchParams: Promise<S
     <select name={name} defaultValue={f[name]} aria-label={label}><option value="">{label}: all</option>{opts.map((o) => <option key={o} value={o}>{name === "type" ? EVENT_LABEL[o] ?? o : name === "book" ? (o === "P" ? "Pilot" : "Practice") : o}</option>)}</select>
   );
   return (
-    <div>
+    <div className="space-y-5">
       <PageHead title="Trades" sub="Every order in the Alpaca paper accounts carries a client_order_id like ANC-P-T023-ENTRY → open /trades/P-T023 for the full reason, evidence and outcome." right={<a href={`/api/export/trades?${qs}`} className="chip px-3 py-1.5">Export CSV</a>} />
       <Card>
         <form className="mb-4 flex flex-wrap items-center gap-2" action="/trades">
@@ -77,6 +78,8 @@ export default async function Trades({ searchParams }: { searchParams: Promise<S
           </div>
         )}
       </Card>
+      <ScoreReportPanel />
+      <NearMissPanel />
     </div>
   );
 }
