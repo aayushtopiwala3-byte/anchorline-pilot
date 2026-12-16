@@ -289,7 +289,10 @@ async function processOne(e: EmailRow): Promise<string> {
   parsed.kind = overrideKind(parsed.kind, text);
   // V3 P0-6 appetite presets ("trade more" / "be more conservative"): bounded preset, explicit numbers override it
   const preset = parsed.kind === "rule_break_request" || parsed.kind === "loosen_request_non_karthik" ? null : mergeWithPreset(`${e.subject}\n${text}`, cfgRow.params, parsed.changes);
-  if (preset?.kind) { parsed.kind = "condition_change"; parsed.changes = preset.changes; parsed.is_vague = false; parsed.confidence = Math.max(parsed.confidence, 0.9); }
+  // a bare "be more careful" (no numbers) stays R8: the same conservative reading is applied, and Karthik is asked to confirm
+  const bareLess = preset?.kind === "less" && !parsed.changes.length;
+  if (preset?.kind && !bareLess) { parsed.kind = "condition_change"; parsed.changes = preset.changes; parsed.is_vague = false; parsed.confidence = Math.max(parsed.confidence, 0.9); }
+  if (bareLess) { parsed.kind = "condition_change"; parsed.changes = []; parsed.is_vague = true; }
 
   const base = { parsed: { ...parsed, mode } as object };
 

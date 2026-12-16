@@ -204,6 +204,32 @@ max(entry, peak − 1 × stop distance) — at most once a minute, only upward, 
 system writes the reason (≥ 80 characters, with the news URL and the verified quote); without it the trade is refused
 (R-17).
 
+### Bull/Bear debate (R-DB, flag `debate_enabled`)
+For every signal at or above the half bar, Gemini argues both sides in strict JSON: a bull thesis with a catalyst path,
+and a bear thesis with red flags (already priced in, dilution or offering, litigation or regulatory, guidance
+contradiction, low-quality source). Each side must quote the source word for word; a quote we can't find means "no
+evidence" and that side is ignored. The rule decides: any verified red flag takes full size to half; only dilution or a
+guidance contradiction blocks a half-size trade. The bull can never force or upsize a trade. Both cards show in the Why
+panel, labelled AI. If the AI cost ceiling is hit, the debate is skipped and labelled — no downgrade.
+
+### Audit chain
+Every audit-log row is sealed by the next tick: its hash covers the previous row's hash plus the row itself, so changing
+or deleting any past row breaks the chain from that row on. Each tick verifies the last 500 rows; /api/audit/verify
+checks all of them; Health shows "Audit chain verified ✓"; the footer links to /audit. Sealing can fail without ever
+blocking a trade or an exit.
+
+### Re-check at entry (R-SC)
+A candidate can wait up to 18 hours (overnight news, first hour of trading). At entry it is re-checked against the bar
+in force now: below the current half bar it is held back; "full" needs the current full bar. It can only be held back
+or sized down here, never up.
+
+### Insider and attention feeds (flags `insider_feed_enabled`, `attention_feed_enabled`)
+Insider: an open-market purchase (Form 4 code P) of at least 100 shares and $10,000 by an officer or director in the last
+30 days adds 5 corroboration points (company submissions list on data.sec.gov; the "getcurrent" atom feed only holds
+the latest 100 filings). Attention: yesterday's English Wikipedia views of the company's article ≥ 2× the 30-day median
+(median at least 50 views; the article must be described as a company) adds 3 confirmation points. When a feed is off,
+or has no data for a stock, its points leave the maximum and the score is rescaled.
+
 ### Privacy filter
 One Gmail is used (a dedicated mailbox couldn't be created). Only mail from the authorised sender and pilot-related
 mail is stored; everything else is reduced to a SHA-256 of its Message-ID, time and folder — never sender, subject or

@@ -321,3 +321,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   drops the bar to 55/65 for a few minutes) or before Karthik raises the bar could still enter. Now, at entry, a
   candidate below the current half bar is blocked (R-SC, logged on the signal) and "full" needs the current full bar,
   else half. It can only hold back or size down, never size up; risk limits untouched. Golden R-SC on /selftest.
+- 16 Dec, 17:48 IST, **B-6 fix (E-05).** The V3 "be more conservative" preset caught a bare "Be more careful from here."
+  and applied it as a plain change: right values, but no request to confirm (R8), and the sentence was listed as "not
+  applied". A bare conservative appetite email with no numbers now takes the R8 path again: the same conservative
+  reading (half size, bar +5) is applied and Karthik is asked to confirm. With numbers, the preset path is unchanged.
