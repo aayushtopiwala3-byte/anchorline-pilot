@@ -83,6 +83,8 @@ export const DEFAULT_FLAGS: Record<string, boolean> = {
   second_opinion_enabled: true, ask_enabled: true, inbox_enabled: true,
   // P0-5: optional score feeds. Off → their points leave the maximum and scores are rescaled out of what's available.
   insider_feed_enabled: false, attention_feed_enabled: false,
+  // V4 B-2: bull/bear debate; switched on in the DB only after it was verified on production
+  debate_enabled: false,
 };
 export async function flags(): Promise<Record<string, boolean>> {
   const rows = await db().select().from(schema.featureFlags);

@@ -10,6 +10,7 @@ import { ambiguousTickerOk, isAmbiguousTicker, writtenAsTicker } from "../rules/
 import { rulesRead, quoteFound, INJECTION_RE, POSITIVE_TYPES, DEFAULT_WEIGHTS, family, type EventRead } from "../rules/read";
 import { scoreSignal, bandFor, biggestGap, NEAR_MISS_BAND, type Band } from "../rules/score";
 import { generateJson } from "../ai/client";
+import { runDebate, type DebateResult } from "../ai/debate";
 import { EventReadSchema, EVENT_READER_SYSTEM, EVENT_READER_V, SECOND_OPINION_SYSTEM, SECOND_OPINION_V, eventReaderUser } from "../ai/prompts";
 import { getAsset, snapshots, dailyBars, avgDollarVolume, atr14, type Snapshot, type Bar } from "../alpaca/data";
 import { profile, earningsSurprise, latestMacro } from "../sources/context";
@@ -314,6 +315,12 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       }
       band = bandAfterDowngrades(band, downgrades);
     }
+    // V4 B-2: bull/bear debate for every signal at or above the half band (AI argues, the rule decides).
+    let debate: DebateResult | null = null;
+    if (band !== "none" && primarySrc.status !== "red_flag" && useAi && ctx.flags.debate_enabled) {
+      debate = await runDebate({ headline: item.headline, body: item.bodyText || "", ticker: ev.ticker, channel: item.channel, publisher: item.publisher }, band).catch(() => null);
+      if (debate?.outcome.changed) { if (debate.outcome.band === "half") downgrades.push(debate.outcome.note); band = debate.outcome.band; }
+    }
     const sector = sectorOf((await profile(ev.ticker))?.finnhubIndustry);
     const hp = horizonFor(read.event_type, await calibrationRow(read.event_type)); // R-X9: data beats default; AI never decides
     const hq = read.horizon_quote ?? null;
@@ -327,11 +334,17 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       ageMin, spy: snaps.SPY?.price ?? null, corroboratedBy: corr.matched, independentPublishers: corr.independentPublishers, hasTierA: corr.hasTierA,
       materiality: read.materiality, rulesVersion: 2,
       horizon: hp.horizon, horizonBasis: hp.basis,
+      debate: debate ? { status: debate.status, bull: debate.bull, bear: debate.bear, outcome: debate.outcome, cost: debate.cost } : null,
       horizonAi: read.horizon_suggestion ? { suggestion: read.horizon_suggestion, quote: hq, verified: !!hq && quoteFound(hq, `${item.headline}. ${item.bodyText || ""}`) } : null,
     };
     if (primarySrc.status === "red_flag") {
       const sid = await recordSignal(ev, read, parts, "rejected", "R-S6", "primary source is red-flagged — it can only corroborate; shadow-tracked", ctx, context, band, true);
       await shadowTrack(sid, ev.ticker, "red_flag", primarySrc.key, snap?.price ?? null, parts.total, ctx);
+      await setEvent(ev.id, "scored", null); signals++; continue;
+    }
+    if (band === "none" && debate?.outcome.blockedBy) {
+      const sid = await recordSignal(ev, read, parts, "near_miss", "R-DB", debate.outcome.note, ctx, context, band, true);
+      await shadowTrack(sid, ev.ticker, "near_miss", primarySrc.key, snap?.price ?? null, parts.total, ctx);
       await setEvent(ev.id, "scored", null); signals++; continue;
     }
     if (band === "none") {

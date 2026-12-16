@@ -4,6 +4,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { ExternalLink, Quote } from "lucide-react";
 import { db, schema } from "@/lib/db/client";
 import { Card, Chip, TrustBar, TickerMark, AiLabel, A, Stat } from "@/components/ui";
+import { DebateCards, type DebateCtx } from "@/components/debate";
 import { usd, usdSigned, pct, pctSigned } from "@/lib/fmt";
 import { fmtIst, fmtEt } from "@/lib/time";
 import { EVENT_LABEL } from "@/lib/rules/read";
@@ -121,6 +122,8 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
             </div>
           ) : <div className="text-[13px] text-muted">Score parts not stored.</div>}
         </Card>
+
+        <DebateCards debate={ctx.debate as DebateCtx} />
 
         <Card title="Gates passed" sub="Every gate ran at entry; any failure would have blocked the order">
           <ul className="grid gap-1 text-[12.5px]">
