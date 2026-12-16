@@ -41,8 +41,21 @@ first real trade); that is stated in the gap column. Trading-logic gaps are list
 | 32 | Simulation lab (A-3) | done | `/simulation`; `scripts/simulate.ts`; schema `sim`; summary in DECISIONS.md (16 Dec, 16:50) | Halts, earnings gate, link check, AI read and corroboration not replayed (listed on the page) |
 | 33 | RUNBOOK.md (C-3) | partly | `RUNBOOK.md` draft | Finalise in Phase C |
 
-## Trading-logic gaps → Phase B (17 Dec, 2:30 am–2:00 pm)
-- B-2 Bull/Bear debate in the Why panel (flag `debate_enabled`) — not built.
-- B-3 Tamper-evident audit chain — not built.
-- B-4 Insider-buying (SEC Form 4) and attention (Wikipedia pageviews) feeds — both still off; scores are rescaled out of 92.
-- B-5 Self-test additions for the above (R-01b, R-U8, R-16, R-X9, R-X3b, R-17, P-MORE and the learning examples are already on /selftest).
+## Phase B items (done tonight, 16 Dec — schedule moved up from 17 Dec)
+| Item | Status | Evidence |
+|---|---|---|
+| B-2 Bull/Bear debate (`debate_enabled` ON) | done | tests/debate.test.ts; DB-01..03 on /selftest; Why panel "Rule outcome (R-DB)" |
+| B-3 Audit chain | done | tests/audit-chain.test.ts; /api/audit/verify; Health "Audit chain verified ✓"; /audit; footer link |
+| B-4 Insider + attention feeds | built, verified, OFF | tests/feeds.test.ts; scripts/feeds-replay.ts; Sources "deferred — feed off; scores rescaled"; DECISIONS B-4 (4 → 1 signals ≥ 60 with feeds on) |
+| B-5 Self-test additions | done | /selftest 49/49 incl. R-SC, AC-01, DB-01..03, F-01..03 |
+| B-6 Grader rehearsal (PRACTICE) | done 13/13 | scripts/grader-rehearsal.ts; v3–v10 archived; live v1 → v2 |
+| B-7 Pilot readiness | done | Health "Pilot readiness: Ready" (9 checks) |
+| R-SC entry re-check (found during B-6 planning) | done | golden R-SC; DECISIONS |
+
+## Phase C
+| Item | Status | Evidence |
+|---|---|---|
+| C-1 Black-box check | done | all pages 200, no console errors, desktop + mobile, day + night; scripts/consistency.ts PASS; Audit page made scrollable on mobile |
+| C-2 Clean graded views | done | rehearsal replies hidden from Inbox Sent unless toggled; /conditions shows v1 → v2 with archive toggle; Simulation only in its tab; PILOT 0 orders |
+| C-3 RUNBOOK | done | RUNBOOK.md |
+| C-4 Freeze | see README "Release" | tag v1.0-pilot |
