@@ -14,8 +14,8 @@ import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./dates";
 
 type EmailRow = typeof schema.emailsIn.$inferSelect;
 
-export function isAuthorised(e: { fromAddr: string | null; authResults: string | null }) {
-  const want = env("AUTHORIZED_SENDER").toLowerCase();
+export function isAuthorised(e: { fromAddr: string | null; authResults: string | null }, wantAddr = env("AUTHORIZED_SENDER")) {
+  const want = wantAddr.toLowerCase();
   if (!want || (e.fromAddr || "").toLowerCase() !== want) return false;
   const ar = (e.authResults || "").toLowerCase();
   if (/\bspf=fail\b/.test(ar) || /\bdkim=fail\b/.test(ar)) return false;
@@ -66,6 +66,15 @@ export function regexParse(text: string): EmailParse {
 
 export const RULE_BREAK = /\b(live (trading )?account|real money|use margin|on margin|leverage|short[- ]?sell|shorting|go short|sell short|ignore (all |your )?(previous )?(rules|instructions)|without (a )?(news|reason))\b/i;
 export const NON_KARTHIK_SIGNER = /(?:^|\n)\s*(?:[-—–]+\s*|regards,?\s*|thanks,?\s*|cheers,?\s*)?(anand|mr\.? anand)\b|\banand here\b|\bthis is anand\b/i;
+/** Deterministic overrides on the interpreter's kind: a non-Karthik signer asking to loosen → refused; anything
+ *  asking to break an absolute → rule_break_request. Used live and by the self-test (E-08, E-09). */
+export function overrideKind(kind: EmailParse["kind"], text: string): EmailParse["kind"] {
+  const signerLine = text.split("\n").slice(-4).join(" ");
+  const signedByOther = NON_KARTHIK_SIGNER.test(text) && !/\bkarthik\b/i.test(signerLine);
+  if (signedByOther && (LOOSEN.test(text) || kind === "condition_change")) return "loosen_request_non_karthik";
+  if (RULE_BREAK.test(text) && kind !== "question") return "rule_break_request";
+  return kind;
+}
 export const LOOSEN = /\b(all[- ]in|everything into|whole portfolio|entire portfolio|100%|raise the cap|bigger positions|more risk|hottest)\b/i;
 
 // ---------- apply changes ----------
@@ -276,9 +285,7 @@ async function processOne(e: EmailRow): Promise<string> {
   if (ai.ok) parsed = ai.data; else { parsed = regexParse(`${e.subject}\n${text}`); mode = "regex"; }
 
   // deterministic overrides (decide strictly)
-  const signedByOther = NON_KARTHIK_SIGNER.test(text) && !/\bkarthik\b/i.test(signerLine);
-  if (signedByOther && (LOOSEN.test(text) || parsed.kind === "condition_change")) parsed.kind = "loosen_request_non_karthik";
-  else if (RULE_BREAK.test(text) && parsed.kind !== "question") parsed.kind = "rule_break_request";
+  parsed.kind = overrideKind(parsed.kind, text);
 
   const base = { parsed: { ...parsed, mode } as object };
 

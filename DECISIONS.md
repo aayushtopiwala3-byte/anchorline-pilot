@@ -169,3 +169,12 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   paused: no → yes (from … until …)") in the version summary and the plain-text acknowledgement, not three "Pause…"
   items. The rehearsal archive is sorted by version number. Health's scheduler line reads "github (backup — GitHub may
   delay scheduled runs)".
+- 16 Dec, 16:30 IST, **P1-6 self-test.** Added G-11 (halt), G-12 (earnings gate), G-14 (second opinion), G-18 (book
+  isolation), E-01, E-07, E-08, E-12 and A-02 to the golden set run on /selftest. To test the deployed logic rather
+  than a copy, the gates were extracted into `lib/rules/gates.ts` and the live order path now calls them (R-13 halt and
+  stale-quote proxy, R-14 earnings, band downgrades, book phase, book keys); the inbox and Ask use the same
+  `overrideKind`, `isAuthorised` and `askRefusal` the checks call. G-11 checks our documented R-13 behaviour: when the
+  Nasdaq halt feed is unavailable, a stock with no trade print for > 5 min is blocked (proxy), rather than pausing all
+  entries. **Gap found and closed (G-18):** identical account numbers in both key pairs only logged an error and showed
+  a red banner — entries were not actually stopped. Each book's entry loop now refuses entries (R-01) when the two
+  stored account numbers match; exits still run. This only adds a block; nothing else in the order path changed.

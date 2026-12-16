@@ -2,6 +2,7 @@
 import { desc, eq } from "drizzle-orm";
 import { db, schema } from "../db/client";
 import { sql } from "drizzle-orm";
+import { haltBlocks } from "../rules/gates";
 import { env } from "../env";
 import { kvGet, kvSet } from "../store";
 import { addDays, etDate } from "../time";
@@ -163,7 +164,6 @@ export async function latestMacro() {
 }
 
 export async function recentHalt(symbol: string, minutes = 30) {
-  const since = new Date(Date.now() - minutes * 60000);
   const r = await db().select().from(schema.halts).where(eq(schema.halts.symbol, symbol));
-  return r.find((h) => !h.resumedAt || h.resumedAt > since || h.haltedAt > since) ?? null;
+  return haltBlocks(r.map((h) => ({ ...h, haltedAt: new Date(h.haltedAt as Date), resumedAt: h.resumedAt ? new Date(h.resumedAt as Date) : null })), new Date(), minutes);
 }

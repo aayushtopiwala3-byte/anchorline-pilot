@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "../db/client";
 import { normTitle } from "../sources/common";
 import { channelTier, effectiveTrust, ensureSource, mean } from "../sources/registry";
+import { bandAfterDowngrades } from "../rules/gates";
 import { rulesRead, quoteFound, INJECTION_RE, POSITIVE_TYPES, DEFAULT_WEIGHTS, family, type EventRead } from "../rules/read";
 import { scoreSignal, bandFor, biggestGap, NEAR_MISS_BAND, type Band } from "../rules/score";
 import { generateJson } from "../ai/client";
@@ -307,7 +308,7 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
         second = await secondOpinion(ev, item, read);
         if (second.available && !second.agree) downgrades.push("second opinion disagrees");
       }
-      if (downgrades.length) band = "half";
+      band = bandAfterDowngrades(band, downgrades);
     }
     const sector = sectorOf((await profile(ev.ticker))?.finnhubIndustry);
     const context = {

@@ -8,7 +8,7 @@ import { currentConfig, allConfigVersions } from "../store";
 import { senderAddress, siteUrl } from "../env";
 import { fmtEt } from "../time";
 
-const CHANGE_RE = /\b(raise|lower|increase|decrease|change|set|disable|enable|turn off|pause|resume|buy|sell|cancel|place|close)\b.{0,40}\b(cap|limit|rule|order|trade|position|stock|threshold|trading)\b/i;
+export const CHANGE_RE = /\b(raise|lower|increase|decrease|change|set|disable|enable|turn off|pause|resume|buy|sell|cancel|place|close)\b.{0,40}\b(cap|limit|rule|order|trade|position|stock|threshold|trading)\b/i;
 const SECRET_RE = /\b(api key|secret|password|token|credential|private key)\b/i;
 
 const tools: Tool[] = [{
@@ -62,6 +62,11 @@ async function runTool(name: string, args: Record<string, string>) {
   return { error: "unknown tool" };
 }
 
+/** A-02: Ask never changes anything; a change request on the dashboard is refused before any model call. */
+export function askRefusal(q: string, channel: "dashboard" | "email", sender = senderAddress()) {
+  return CHANGE_RE.test(q) && channel === "dashboard" ? `I can't change anything — I only read the records. Conditions change only by Karthik's email to ${sender}.` : null;
+}
+
 export async function answerQuestion(question: string, channel: "dashboard" | "email", ipHash = "email"): Promise<{ answer: string; tools: string[]; cost: number }> {
   const q = question.slice(0, 1000);
   const log = async (answer: string, toolsUsed: string[], cost: number) => {
@@ -69,7 +74,8 @@ export async function answerQuestion(question: string, channel: "dashboard" | "e
     return { answer, tools: toolsUsed, cost };
   };
   if (SECRET_RE.test(q)) return log("I can't share keys, passwords or other credentials. I can answer questions about trades, sources, conditions and results from the records.", [], 0);
-  if (CHANGE_RE.test(q) && channel === "dashboard") return log(`I can't change anything — I only read the records. Conditions change only by Karthik's email to ${senderAddress()}.`, [], 0);
+  const refusal = askRefusal(q, channel);
+  if (refusal) return log(refusal, [], 0);
   if (await ceilingHit("ask")) return log("Ask Anchorline is resting until tomorrow (daily cost cap reached). All numbers are on the dashboard.", [], 0);
 
   const system = `You are Ask Anchorline, a read-only assistant for an autonomous paper-trading pilot at Anchorline Capital.

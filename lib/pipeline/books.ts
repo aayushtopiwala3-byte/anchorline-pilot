@@ -12,6 +12,7 @@ import { calDay, closeMinus, isTradingDay, sellByFor, type CalDay } from "../cal
 import { etDate, etMinutes, hhmmToMin, minutesAgo, etToUtc } from "../time";
 import { applyCashFloor, bracketPrices, round2, sharesFor, stopPct as stopPctFor } from "../rules/size";
 import { recentHalt, upcomingEarnings } from "../sources/context";
+import { accountsDistinct, bookPhaseFor, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
 import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
 
@@ -24,8 +25,8 @@ const nowIso = () => new Date().toISOString();
 export function bookState(book: Book, cfg: PilotConfig, cal: CalDay[]) {
   const today = etDate();
   const end = bookEnd(book, cfg);
-  if (today < book.startDate) return { phase: "before" as const, today, end };
-  if (today > end) return { phase: "after" as const, today, end };
+  const ph = bookPhaseFor(today, book.startDate, end);
+  if (ph !== "active") return { phase: ph, today, end };
   return { phase: isTradingDay(cal, today) ? ("active" as const) : ("idle" as const), today, end };
 }
 
@@ -192,6 +193,9 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     // R-02
     const b = (await db().select().from(schema.books).where(eq(schema.books.id, id)))[0];
     if (b.configOk === false) { await fail(s.id, "R-02", "account configuration not verified (margin/shorting)"); continue; }
+    // G-18: both books on the same broker account → no entries in either book (exits still run)
+    const other = (await db().select({ n: schema.books.accountNumber }).from(schema.books).where(sql`${schema.books.id} <> ${id}`))[0]?.n;
+    if (!accountsDistinct(b.accountNumber, other)) { await fail(s.id, "R-01", "PRACTICE and PILOT keys point to the same Alpaca account — entries halted"); continue; }
     // R-08 pilot drawdown
     if (b.status === "halted" || acct.equity <= book.startEquity * (1 - ctx.cfg.pilot_drawdown_halt_pct / 100)) {
       if (b.status !== "halted") {
@@ -227,15 +231,14 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     if (sb.at.getTime() - Date.now() < 30 * 60000) { await fail(s.id, "R-10", "time-stop would be under 30 minutes away"); continue; }
     // R-14 earnings
     const earn = await upcomingEarnings(s.ticker);
-    const isEarningsEvent = ["earnings_beat", "guidance_raise"].includes(c.read?.event_type || "");
-    const blocking = earn.find((e) => (e.date > today && e.date < sb.date) || (e.date === sb.date && e.hour === "bmo") || (e.date === today && e.hour === "amc"));
-    if (blocking && !isEarningsEvent) { await fail(s.id, "R-14", `earnings on ${blocking.date} (${blocking.hour || "time n/a"}) before the sell-by`); continue; }
+    const blocking = earningsBlocks(earn, today, sb.date, c.read?.event_type || "");
+    if (blocking) { await fail(s.id, "R-14", `earnings on ${blocking.date} (${blocking.hour || "time n/a"}) before the sell-by`); continue; }
     // live quote, R-13 halt, chase check
     const snap = (await snapshots([s.ticker]))[s.ticker];
     if (!snap?.price) { await fail(s.id, "R-13", "no live quote"); continue; }
     const halt = await recentHalt(s.ticker, 30);
     if (halt) { await fail(s.id, "R-13", `trading halt (${halt.code}) at ${halt.haltedAt.toISOString()}`); continue; }
-    if (snap.tradeAt && nowMin > openMin + 10 && minutesAgo(snap.tradeAt) > 5) { await fail(s.id, "R-13", `no trades for ${Math.round(minutesAgo(snap.tradeAt))} min — possible halt (proxy check)`); continue; }
+    if (staleQuoteBlocks(snap.tradeAt ? minutesAgo(snap.tradeAt) : null, nowMin - openMin)) { await fail(s.id, "R-13", `no trades for ${Math.round(minutesAgo(snap.tradeAt))} min — possible halt (proxy check)`); continue; }
     const move = snap.prevClose ? (snap.price / snap.prevClose - 1) * 100 : 0;
     if (move > 12) { await fail(s.id, "R-CH", `already up ${move.toFixed(1)}% — chasing`); continue; }
     // R-12 link

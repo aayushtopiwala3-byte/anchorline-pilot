@@ -1,5 +1,6 @@
 // Alpaca PAPER client. Q-01: the trading base URL is hard-pinned to paper; the guard runs before every call.
 import { DATA_URL, PAPER_URL, env } from "../env";
+import { BOOK_KEY_ENV } from "../rules/gates";
 
 export type BookId = "X" | "P";
 
@@ -12,8 +13,9 @@ export function paperGuard() {
 }
 
 export function bookKeys(book: BookId) {
-  const id = book === "P" ? env("ALPACA_PILOT_KEY_ID") : env("ALPACA_PRACTICE_KEY_ID");
-  const secret = book === "P" ? env("ALPACA_PILOT_SECRET_KEY") : env("ALPACA_PRACTICE_SECRET_KEY");
+  const [idVar, secretVar] = BOOK_KEY_ENV[book];
+  const id = env(idVar);
+  const secret = env(secretVar);
   if (!id || !secret) throw new Error(`Alpaca keys missing for book ${book}`);
   return { id, secret };
 }
