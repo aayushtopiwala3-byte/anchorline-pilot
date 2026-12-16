@@ -136,7 +136,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   (24 Dec → 12:45 ET); a named single day pauses exactly 00:00–23:59 ET. The model's date is only a fallback (still
   year-corrected; a past close-out is still refused). Three tests added (wrong weekday from the model, explicit date
   without a year, weekend roll + half-day) plus golden D-01…D-03 so /selftest shows them live.
-- 16 Dec, 15:20 IST, **P0-5 score out of what's available.** Insider buying (+5) and the attention spike (+3) have no
+- 16 Dec, 15:18 IST, **P0-5 score out of what's available.** Insider buying (+5) and the attention spike (+3) have no
   live feed yet, so the reachable maximum is 92. While a feed's flag (`insider_feed_enabled`, `attention_feed_enabled`,
   both off by default) is off, score = raw / max_available × 100; the Why panel shows "Raw x of 92 → y · scored out of
   92 (insider and attention feeds off), rescaled". Switching a feed on removes its points from the rescale. Bands,
@@ -144,32 +144,32 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   raw (77.25 / 60.25, the brief's arithmetic) and rescaled (83.97 / 65.49; bands unchanged); new tests: raw 55.2 of 92
   → 60.0, feed-on counts normally. Replay of the last 24 h (306 scored): 7 signals clear the bar on 5 tickers (GRAL,
   IRDM, FULT, MRVL, NDSN) vs 2 under v1 and 3 under v2 before P0-5; 0 at full size (risk-off caps at half).
-- 16 Dec, 15:35 IST, **P1-1 Sources page.** "Items seen" for a channel is now the live count of its news_items with
+- 16 Dec, 15:27 IST, **P1-1 Sources page.** "Items seen" for a channel is now the live count of its news_items with
   the last item time (the old counter was never written). Publisher rows were never auto-created because Alpaca leaves
   Benzinga's author blank and wires/SEC had no publisher key; `publisherOf` now gives Benzinga author → upstream source
   (e.g. fiscal.ai), wires → issuing company ("issuer TICKER"), SEC → filer, Finnhub → publisher. Backfill created 281
   rows (SEC 225 filers, PR Newswire 51 issuers, Business Wire 4, Benzinga 1). New rows start at their channel's trust
   (λ = n/(n+3) = 0), so no score changes. The page splits into "Trade-reason sources" (channel row + its publishers,
   trust, status, W/L) and "Context feeds" (health only, no trust).
-- 16 Dec, 15:35 IST, **P1-2 feeds.** Finnhub company news now polls every 15 min for held tickers + today's top 30
+- 16 Dec, 15:27 IST, **P1-2 feeds.** Finnhub company news now polls every 15 min for held tickers + today's top 30
   scored tickers (one call per ticker, within the tick budget); before, it polled only held tickers, i.e. never.
   GlobeNewswire stays dropped (HTTP 403 to automated clients; no disguised requests) and says so in Health, Sources
   and "Considered, not used".
-- 16 Dec, 15:50 IST, **P1-3 AI failures.** Every AI call now stores a failure reason (`schema_invalid`, `timeout`,
+- 16 Dec, 15:31 IST, **P1-3 AI failures.** Every AI call now stores a failure reason (`schema_invalid`, `timeout`,
   `quota`, `other`); the 29 earlier failures were classified (24 schema invalid, 3 quota, 2 other). Gemini 503 "high
   demand" refusals count as quota (capacity, not a bug). Health shows counts by reason for the last hour and 24 h; an
   amber banner appears on every page when > 5% of the last hour's (non-cached) calls failed, with at least 5 calls so a
   single overnight failure doesn't raise it. Top cause fixed: the email interpreter rejected answers that omitted an
   optional field (`signer_name`, `effective_from`, `value`, …); omitted optional fields now default to null / [] /
   false, and a genuinely invalid answer is still rejected.
-- 16 Dec, 16:05 IST, **P1-4 readiness.** "Beat the S&P 500" needs at least one completed trade; until then it shows
+- 16 Dec, 15:35 IST, **P1-4 readiness.** "Beat the S&P 500" needs at least one completed trade; until then it shows
   "— (no trades yet)" (neither pass nor fail mark). Before, a flat cash book on a falling index counted as a pass.
-- 16 Dec, 16:05 IST, **P1-5 text.** The home conditions badge cut the summary at 60 characters mid-bracket; it now
+- 16 Dec, 15:35 IST, **P1-5 text.** The home conditions badge cut the summary at 60 characters mid-bracket; it now
   cuts at a word and drops an unclosed bracket. A pause and its window are summarised as one item ("New entries
   paused: no → yes (from … until …)") in the version summary and the plain-text acknowledgement, not three "Pause…"
   items. The rehearsal archive is sorted by version number. Health's scheduler line reads "github (backup — GitHub may
   delay scheduled runs)".
-- 16 Dec, 16:30 IST, **P1-6 self-test.** Added G-11 (halt), G-12 (earnings gate), G-14 (second opinion), G-18 (book
+- 16 Dec, 15:39 IST, **P1-6 self-test.** Added G-11 (halt), G-12 (earnings gate), G-14 (second opinion), G-18 (book
   isolation), E-01, E-07, E-08, E-12 and A-02 to the golden set run on /selftest. To test the deployed logic rather
   than a copy, the gates were extracted into `lib/rules/gates.ts` and the live order path now calls them (R-13 halt and
   stale-quote proxy, R-14 earnings, band downgrades, book phase, book keys); the inbox and Ask use the same
@@ -178,3 +178,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   entries. **Gap found and closed (G-18):** identical account numbers in both key pairs only logged an error and showed
   a red banner — entries were not actually stopped. Each book's entry loop now refuses entries (R-01) when the two
   stored account numbers match; exits still run. This only adds a block; nothing else in the order path changed.
+- 16 Dec, 15:50 IST, **P1-7 daily report check.** Confirmed from the live config and calendar: the PRACTICE report for
+  16 Dec is due at 19:15 IST today (`report_time_ist` 19:15; 16 Dec is a PRACTICE trading day), goes to
+  `PRACTICE_REPORT_TO`, and is sent from the system Gmail (`GMAIL_ADDRESS`). Health now has a "Daily report" line per
+  book: next due time, recipients and sender (masked), and the last report's subject and status once sent.

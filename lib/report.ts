@@ -214,3 +214,27 @@ export async function buildReport(b: Book, date: string, kind: "report" | "wrap"
   return { subject, html: parts.join("\n"), text };
 }
 export type { ConfigKey };
+
+/** P1-7: for Health — each book's next report (due time, recipient, sender) and the last one sent (subject, status). */
+export async function reportStatus() {
+  const books = await getBooks();
+  const cfg = (await currentConfig()).params;
+  const cal = await getCalendar();
+  const today = etDate();
+  const rows = await db().select().from(schema.emailsOut).where(inArray(schema.emailsOut.kind, ["report", "wrap"])).orderBy(desc(schema.emailsOut.id)).limit(50);
+  const mask = (a: string) => a.replace(/^([^@]{0,2})[^@]*@/, "$1•••@");
+  return books.map((b) => {
+    const end = bookEnd(b, cfg);
+    const days = tradingDaysBetween(cal, b.startDate, end);
+    const sentKeys = new Set(rows.filter((r) => r.status === "sent").map((r) => r.relatedKey));
+    const nextDay = days.find((d) => d >= today && !sentKeys.has(`report:${b.id}:${d}`));
+    const to = b.id === "P" ? [env("REPORT_TO"), ...cfg.extra_report_recipients].filter(Boolean) : [env("PRACTICE_REPORT_TO")];
+    const last = rows.find((r) => r.bookId === b.id);
+    return {
+      book: b.id, name: b.name,
+      next: nextDay ? { date: nextDay, due: reportDueAt(nextDay, cfg.report_time_ist) } : null,
+      to: to.map(mask), from: mask(env("GMAIL_ADDRESS")),
+      last: last ? { subject: last.subject, status: last.status, at: last.sentAt, key: last.relatedKey } : null,
+    };
+  });
+}

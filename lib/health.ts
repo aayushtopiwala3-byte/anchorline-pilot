@@ -6,6 +6,8 @@ import { missingEnv } from "./env";
 import { getBooks, kvGet } from "./store";
 import { getSourceHealth } from "./sources/common";
 import { CHANNELS } from "./sources/registry";
+import { fmtIst } from "./time";
+import { reportStatus } from "./report";
 import { minutesAgo, etDate } from "./time";
 import { getCalendar } from "./alpaca/data";
 import { isTradingDay } from "./calendar";
@@ -60,6 +62,11 @@ export async function healthSnapshot() {
     const ai = await db().select({ total: sql<number>`count(*)`, failed: sql<number>`sum(case when ok then 0 else 1 end)` }).from(schema.aiCalls).where(gte(schema.aiCalls.at, since));
     const tot = Number(ai[0]?.total ?? 0), failed = Number(ai[0]?.failed ?? 0);
     items.push({ name: "AI calls (24 h)", ok: tot === 0 || failed / tot < 0.3, detail: `${tot} calls · ${failed} failed`, severity: "amber" });
+    for (const r of await reportStatus()) {
+      const lastOk = !r.last || r.last.status === "sent";
+      items.push({ name: `Daily report · ${r.name}`, ok: lastOk, severity: "amber",
+        detail: `${r.next ? `next ${fmtIst(r.next.due)} (for ${r.next.date})` : "no more reports due"} · to ${r.to.join(", ")} · from ${r.from}${r.last ? ` · last: "${r.last.subject}" — ${r.last.status}${r.last.at ? ` ${fmtIst(r.last.at)}` : ""}` : " · none sent yet"}` });
+    }
     const fr = await aiFailures();
     const fmt = (b: Record<string, number>) => AI_REASONS.map((k) => `${AI_REASON_LABEL[k]} ${b[k] ?? 0}`).join(" · ");
     items.push({ name: "AI failures by reason", ok: !fr.amber, detail: `last hour: ${fr.hour.failed}/${fr.hour.total} failed (${(fr.hour.rate * 100).toFixed(1)}%) — ${fmt(fr.hour.by)} · 24 h: ${fr.day.failed}/${fr.day.total} — ${fmt(fr.day.by)}`, severity: "amber" });
