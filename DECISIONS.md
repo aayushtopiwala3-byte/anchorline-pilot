@@ -325,3 +325,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   and applied it as a plain change: right values, but no request to confirm (R8), and the sentence was listed as "not
   applied". A bare conservative appetite email with no numbers now takes the R8 path again: the same conservative
   reading (half size, bar +5) is applied and Karthik is asked to confirm. With numbers, the preset path is unchanged.
+- 16 Dec, 17:53 IST, **B-6 fixes (run 2).** (1) E-01: the AI named position_limit_pct and quoted "no single position above
+  5%" but returned value null, so nothing was applied. A missing value is now taken from the single number in the
+  model's own quote (two numbers or none → still not applied). (2) E-02: the every-minute tick took the rehearsal email
+  while the script was waiting for it. The tick now leaves rehearsal emails to the rehearsal script.

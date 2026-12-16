@@ -87,3 +87,13 @@ describe("P1-5 text", () => {
     expect(t.endsWith("…")).toBe(true);
   });
 });
+
+describe("a missing number is read from the model's own quote (E-01)", () => {
+  it("one number in the quote → used; two → left unapplied", async () => {
+    const cal = [{ date: "2026-12-16", close: "16:00" }];
+    const a = await normalizeChanges([ch("position_limit_pct", null, null, "no single position above 5% of the portfolio")], "x", cal);
+    expect(a.changes[0].value).toBe(5);
+    const b = await normalizeChanges([ch("position_limit_pct", null, null, "from 10% down to 5%")], "x", cal);
+    expect(b.changes[0].value ?? null).toBeNull();
+  });
+});

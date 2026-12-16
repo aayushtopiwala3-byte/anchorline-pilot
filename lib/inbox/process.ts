@@ -105,6 +105,12 @@ export async function normalizeChanges(changes: EmailParse["changes"], text: str
   const hasClockTime = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b/i.test(text);
   const out = changes.map((c) => ({ ...c }));
   for (const c of out) {
+    // the model sometimes names the setting and quotes the sentence but leaves the number out: take the single number
+    // in its own quote (never a guess — two numbers, or none, leaves it unapplied)
+    if ((c.value === null || c.value === undefined) && c.op !== "add" && c.op !== "remove") {
+      const nums = (c.quote ?? "").match(/-?\d+(?:\.\d+)?/g) ?? [];
+      if (nums.length === 1 && !/date|until|from|_by$/.test(c.param)) c.value = Number(nums[0]);
+    }
     if (c.effective_from) { const f = fixYear(c.effective_from, today); if (f !== c.effective_from) notes.push(`I corrected the year in a start time to ${f.slice(0, 10)}`); c.effective_from = f; }
     if (typeof c.value === "string" && ["flatten_all_by", "paused_until", "paused_from", "pilot_end_date"].includes(c.param)) {
       const f = fixYear(c.value, today); if (f !== c.value) notes.push(`I read the date for ${PARAM_LABELS[c.param as ConfigKey] ?? c.param} as ${f.slice(0, 10)} (the current year)`); c.value = f;
@@ -244,7 +250,9 @@ async function reply(e: EmailRow, kind: string, html: string, text: string) {
 // ---------- main processor ----------
 export async function processInbox(maxN = 8, onlyIds?: number[]) {
   const claimable = or(inArray(schema.emailsIn.status, ["new", "retry"]), and(eq(schema.emailsIn.status, "processing"), lt(schema.emailsIn.claimedAt, new Date(Date.now() - 5 * 60000))));
-  const where = and(claimable, lt(schema.emailsIn.attempts, 4), onlyIds ? inArray(schema.emailsIn.id, onlyIds) : undefined);
+  // rehearsal emails are processed only by scripts/grader-rehearsal.ts (it names them in onlyIds); the scheduler's tick
+  // leaves them alone so the script never waits on an email the tick took
+  const where = and(claimable, lt(schema.emailsIn.attempts, 4), onlyIds ? inArray(schema.emailsIn.id, onlyIds) : eq(schema.emailsIn.rehearsal, false));
   // pilot mail first (authorised or rehearsal), then oldest first
   const rows = await db().select().from(schema.emailsIn).where(where)
     .orderBy(desc(schema.emailsIn.rehearsal), sql`lower(${schema.emailsIn.fromAddr}) = ${env("AUTHORIZED_SENDER").toLowerCase()} desc`, asc(schema.emailsIn.id)).limit(maxN);
