@@ -45,3 +45,11 @@ describe("B-2 debate with mocked AI", () => {
     expect(r.outcome).toMatchObject({ band: "half", changed: false });
   });
 });
+
+describe("B-2 debate schema", () => {
+  it("a bear with nothing to quote (nulls) parses as empty, not a failure", async () => {
+    const { BearSchema } = await import("../lib/ai/debate");
+    const r = BearSchema.safeParse({ thesis: "No red flags.", red_flags: ["none"], invalidation_trigger: null, supporting_quote: null });
+    expect(r.success && r.data.supporting_quote).toBe("");
+  });
+});

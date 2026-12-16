@@ -5,18 +5,19 @@ import { quoteFound } from "../rules/read";
 import { RED_FLAGS, debateBand, type Band, type BearSide, type BullSide, type DebateOutcome } from "../rules/debate";
 
 /** V4 B-2 — two strict-JSON Gemini calls; quotes are checked against the source text here, never trusted. */
+const optText = (max: number) => z.string().max(max).nullish().transform((v) => v ?? ""); // a side with nothing to quote may send null
 const words60 = (s: string) => s.split(/\s+/).filter(Boolean).length <= 70; // ≤ 60 words asked; small slack for hyphenation
 
 export const BullSchema = z.object({
   thesis: z.string().max(600).refine(words60, "thesis over 60 words"),
-  catalyst_path: z.string().max(400),
-  supporting_quote: z.string().max(600),
+  catalyst_path: optText(400),
+  supporting_quote: optText(600),
 });
 export const BearSchema = z.object({
   thesis: z.string().max(600).refine(words60, "thesis over 60 words"),
-  red_flags: z.array(z.enum(RED_FLAGS)).max(5),
-  invalidation_trigger: z.string().max(400),
-  supporting_quote: z.string().max(600),
+  red_flags: z.array(z.enum(RED_FLAGS)).max(5).nullish().transform((v) => v ?? []),
+  invalidation_trigger: optText(400),
+  supporting_quote: optText(600),
 });
 
 export const DEBATE_V = "debate-v1";

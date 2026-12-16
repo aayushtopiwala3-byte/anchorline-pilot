@@ -309,3 +309,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   before start, margin ×1 / no shorting, "PA" prefix, separate accounts, scheduler fresh, sources healthy, AI failures
   < 5% in the last hour, audit chain verified. Built only from the existing checks (no extra broker calls), so it can't
   disagree with them. The grader rehearsal gained E-13 ("We need more trades this week" → trade-more preset).
+- 16 Dec, 17:35 IST, **B-2 fix.** 4 of 82 AI calls in the last hour failed schema checks — all debate_bear answers with
+  `supporting_quote` or `invalidation_trigger` = null when there was no red flag (AI failures 4.9%, just under the
+  5% banner). Empty fields are now read as blank (an empty quote is never "verified", so it can't downgrade anything).
+  Test added. `scripts/first-hour-review.ts` prepared for tonight's review (read-only).
