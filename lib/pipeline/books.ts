@@ -15,7 +15,7 @@ import { recentHalt, upcomingEarnings } from "../sources/context";
 import { horizonFor, sellByForHorizon, type Horizon } from "../rules/horizon";
 import { entryReason, reasonGate } from "../rules/reason";
 import { calibrationRow } from "./signals";
-import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sectorName, trailStop, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
+import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sectorName, trailStop, earningsBlocks, staleQuoteBlocks, entryBand } from "../rules/gates";
 import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
 
@@ -230,6 +230,9 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     // R-11 pause
     const paused = ctx.cfg.trading_paused && (!ctx.cfg.paused_from || new Date(ctx.cfg.paused_from) <= new Date()) && (!ctx.cfg.paused_until || new Date(ctx.cfg.paused_until) > new Date());
     if (paused) { await fail(s.id, "R-11", "new entries paused by Karthik's conditions"); continue; }
+    // R-SC: a candidate is re-checked against the bar in force NOW (conditions may have changed since it was scored);
+    // it can only be held back or sized down here, never sized up
+    if (entryBand(s.score, s.band, ctx.cfg.entry_threshold_full, ctx.cfg.entry_threshold_half) === null) { await fail(s.id, "R-SC", `score ${(s.score ?? 0).toFixed(1)} is below the current half bar ${ctx.cfg.entry_threshold_half} (conditions changed since it was scored)`); continue; }
     // R-09 time window
     const lastDay = today === end;
     const closeMin = hhmmToMin(day.close);
@@ -267,7 +270,7 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     if (!link.ok) { await fail(s.id, "R-12", `news link did not resolve (${link.status})`); continue; }
 
     // ---- sizing ----
-    const band = s.band === "full" ? "full" : "half";
+    const band = entryBand(s.score, s.band, ctx.cfg.entry_threshold_full, ctx.cfg.entry_threshold_half) ?? "half";
     let sizePct = band === "full" ? ctx.cfg.size_full_pct : ctx.cfg.size_half_pct;
     if (ctx.riskOff) sizePct *= 0.5; // R-15
     sizePct = Math.min(sizePct, d.entryCapPct); // R-04

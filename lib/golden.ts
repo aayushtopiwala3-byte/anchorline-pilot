@@ -7,7 +7,7 @@ import { rulesRead, quoteFound, INJECTION_RE } from "./rules/read";
 import { derived, defaultConfig, ConfigSchema } from "./config/schema";
 import { etParts } from "./time";
 import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./inbox/dates";
-import { haltBlocks, staleQuoteBlocks, earningsBlocks, bandAfterDowngrades, BOOK_KEY_ENV, accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, trailStop } from "./rules/gates";
+import { haltBlocks, staleQuoteBlocks, earningsBlocks, bandAfterDowngrades, BOOK_KEY_ENV, accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, trailStop, entryBand } from "./rules/gates";
 import { ambiguousTickerOk } from "./rules/tickers";
 import { horizonFor, sellByForHorizon } from "./rules/horizon";
 import { mergeWithPreset } from "./inbox/presets";
@@ -149,6 +149,9 @@ export function runGolden(): GoldenResult[] {
   r.push(check("N-05", "Quote not in text → not found", false, quoteFound("revenue tripled to a record", "Revenue rose 4% year on year.")));
   const g7 = scoreSignal({ ...base, ageMinutes: 60 * 48, sincePrevClose: false });
   r.push(check("N-07", "Story 2 trading days old → freshness 0", 0, g7.freshness));
+  // V4 R-SC: re-check at entry against the bar in force now
+  r.push(check("R-SC", "Entry re-check: 57 scored under a 55 bar → held back at 60; full 72 under a 75 full bar → half; full 72 at 70 → full", [null, "half", "full"],
+    [entryBand(57, "half", 70, 60), entryBand(72, "full", 75, 60), entryBand(72, "full", 70, 60)]));
   // V4 B-5: debate rule (R-DB)
   r.push(check("DB-01", "Debate: verified 'already priced in' takes full → half; a half-size trade stays half", ["half", "half"],
     [debateBand("full", { red_flags: ["already_priced_in"], verified: true }).band, debateBand("half", { red_flags: ["already_priced_in"], verified: true }).band]));

@@ -76,3 +76,11 @@ export function trailStop(o: { entry: number; stopPct: number; peak: number; cur
   const next = Math.round(Math.max(o.entry, o.peak - dist) * 100) / 100;
   return next > o.currentStop + 0.005 ? next : null;
 }
+
+/** R-SC (V4): at entry a candidate is re-checked against the bar in force now. It can be held back or sized down,
+ *  never sized up. null = below the current half bar. */
+export function entryBand(score: number | null, stored: string | null, full: number, half: number): "full" | "half" | null {
+  const s = score ?? 0;
+  if (s < half) return null;
+  return stored === "full" && s >= full ? "full" : "half";
+}

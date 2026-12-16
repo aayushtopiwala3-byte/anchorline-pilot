@@ -315,3 +315,9 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   Test added. `scripts/first-hour-review.ts` prepared for tonight's review (read-only).
 - 16 Dec, 17:38 IST, **V4 C-2 fix.** The Inbox "Sent" table listed the 22 replies to rehearsal emails (sent to
   PRACTICE_REPORT_TO on 15 Dec) outside the rehearsal toggle. They now show only with "Show rehearsal".
+- 16 Dec, 17:45 IST, **R-SC entry re-check (found while planning B-6).** During the first hour each book looks back 18 h
+  for candidates and used the band each signal got when it was scored — never re-checked against the conditions in
+  force at entry. So a signal scored under a looser bar (e.g. during the grader rehearsal, whose "trade more" email
+  drops the bar to 55/65 for a few minutes) or before Karthik raises the bar could still enter. Now, at entry, a
+  candidate below the current half bar is blocked (R-SC, logged on the signal) and "full" needs the current full bar,
+  else half. It can only hold back or size down, never size up; risk limits untouched. Golden R-SC on /selftest.
