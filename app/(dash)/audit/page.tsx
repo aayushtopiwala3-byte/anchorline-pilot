@@ -20,10 +20,10 @@ export default async function AuditPage() {
           : <div className="text-[14px] text-bad"><Chip tone="bad">Chain broken</Chip> first bad row #{ac.firstBadId}</div>}
       </Card>
       <Card title="Latest 60 entries" sub="Actor, action and time; the detail of each entry is kept server-side">
-        <table className="w-full text-[12.5px]">
+        <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-[12.5px]">
           <thead className="text-left text-muted"><tr><th className="py-1">#</th><th>When (IST)</th><th>Actor</th><th>Action</th><th>Hash</th></tr></thead>
-          <tbody>{rows.map((r) => <tr key={r.id} className="border-t border-line"><td className="py-1 tabular-nums">{r.id}</td><td>{r.at ? fmtIst(r.at) : "—"}</td><td>{r.actor}</td><td>{r.action}</td><td className="font-mono text-[11px] text-muted">{r.h ? `${r.h.slice(0, 12)}…` : "sealing…"}</td></tr>)}</tbody>
-        </table>
+          <tbody>{rows.map((r) => <tr key={r.id} className="border-t border-line"><td className="py-1 tabular-nums">{r.id}</td><td className="whitespace-nowrap">{r.at ? fmtIst(r.at) : "—"}</td><td>{r.actor}</td><td>{r.action}</td><td className="font-mono text-[11px] text-muted">{r.h ? `${r.h.slice(0, 12)}…` : "sealing…"}</td></tr>)}</tbody>
+        </table></div>
       </Card>
     </div>
   );
