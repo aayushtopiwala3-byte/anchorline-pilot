@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { desc, inArray } from "drizzle-orm";
+import { desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { PageHead, Card, Chip, Empty, ErrorBox } from "@/components/ui";
 import { fmtIst } from "@/lib/time";
 import { senderAddress, env } from "@/lib/env";
-import { publicEmail } from "@/lib/inbox/privacy";
+import { PERSONAL_STATUS, personalNote } from "@/lib/inbox/privacy";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +13,11 @@ const KIND_TONE: Record<string, "good" | "bad" | "warn" | "violet" | undefined> 
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const kind = sp.kind ?? ""; const q = (sp.q ?? "").toLowerCase(); const auth = sp.auth ?? "";
-  let rows, outs;
+  let rows, outs, personal = 0;
   try {
-    rows = (await db().select().from(schema.emailsIn).orderBy(desc(schema.emailsIn.receivedAt)).limit(300)).map(publicEmail);
+    // personal mail is stored as a hash only (P0-2) and is never listed — only counted
+    rows = await db().select().from(schema.emailsIn).where(ne(schema.emailsIn.status, PERSONAL_STATUS)).orderBy(desc(schema.emailsIn.receivedAt)).limit(300);
+    personal = Number((await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(eq(schema.emailsIn.status, PERSONAL_STATUS)))[0]?.c ?? 0);
     outs = rows.length ? await db().select().from(schema.emailsOut).where(inArray(schema.emailsOut.relatedKey, rows.map((r) => `reply:${r.messageId}`))) : [];
   } catch (e) { return <ErrorBox what="the inbox" error={e} />; }
   const sent = await db().select().from(schema.emailsOut).orderBy(desc(schema.emailsOut.sentAt)).limit(40);
@@ -24,7 +26,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const kinds = [...new Set(rows.map((r) => r.kind).filter(Boolean) as string[])];
   return (
     <div className="space-y-5">
-      <PageHead title="Inbox" sub={`Every email to ${senderAddress() || "the pilot address"} (inbox, spam and all-mail are checked). Only ${env("AUTHORIZED_SENDER")} can change conditions; everything else is logged and answered or ignored by rule (§5.8).`} />
+      <PageHead title="Inbox" sub={`Every email to ${senderAddress() || "the pilot address"} (inbox, spam and all-mail are checked). Only ${env("AUTHORIZED_SENDER")} can change conditions; other pilot-related mail is shown here but never acted on. This mailbox is shared, so anything else is personal: only a fingerprint is kept, never the sender, subject or text.`} />
       <Card>
         <form className="mb-4 flex flex-wrap gap-2" action="/inbox">
           <input name="q" defaultValue={sp.q} placeholder="Search sender, subject, text" className="w-60" />
@@ -33,7 +35,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           <button className="chip bg-black px-3 py-1.5 text-white dark:bg-white dark:text-black">Apply</button>
           <Link href="/inbox" className="chip px-3 py-1.5">Reset</Link>
           <Link href={showReh ? "/inbox" : "/inbox?rehearsal=1"} className="chip px-3 py-1.5">{showReh ? "Hide" : "Show"} rehearsal ({rows.filter((r) => r.rehearsal).length})</Link>
-          <span className="ml-auto text-[12px] text-muted">{list.length} of {rows.length}</span>
+          <span className="ml-auto text-[12px] text-muted">{list.length} of {rows.length} · {personalNote(personal)}</span>
         </form>
         {list.length === 0 ? <Empty title="No emails yet">Emails are read every few minutes. Karthik&apos;s condition changes are acknowledged within 10 minutes.</Empty> : (
           <ul className="space-y-3">

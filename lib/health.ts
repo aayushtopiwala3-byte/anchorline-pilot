@@ -1,5 +1,6 @@
 // R9 visible health. Anything failing turns it red and shows a banner on every page.
-import { desc, eq, gte, sql, and } from "drizzle-orm";
+import { desc, eq, gte, sql, and, ne } from "drizzle-orm";
+import { PERSONAL_STATUS, personalNote } from "./inbox/privacy";
 import { db, schema } from "./db/client";
 import { missingEnv } from "./env";
 import { getBooks, kvGet } from "./store";
@@ -59,10 +60,11 @@ export async function healthSnapshot() {
     const tot = Number(ai[0]?.total ?? 0), failed = Number(ai[0]?.failed ?? 0);
     items.push({ name: "AI calls (24 h)", ok: tot === 0 || failed / tot < 0.3, detail: `${tot} calls · ${failed} failed`, severity: "amber" });
     const out = await db().select({ status: schema.emailsOut.status, c: sql<number>`count(*)` }).from(schema.emailsOut).groupBy(schema.emailsOut.status);
-    const inn = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn);
+    const inn = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(ne(schema.emailsIn.status, PERSONAL_STATUS));
+    const pers = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(eq(schema.emailsIn.status, PERSONAL_STATUS));
     const failedOut = Number(out.find((o) => o.status === "failed")?.c ?? 0);
     const pendingIn = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(and(eq(schema.emailsIn.status, "retry")));
-    items.push({ name: "Email", ok: failedOut === 0 && Number(pendingIn[0]?.c ?? 0) === 0, detail: `in ${inn[0]?.c ?? 0} · out sent ${out.find((o) => o.status === "sent")?.c ?? 0} · failed ${failedOut} · retrying ${pendingIn[0]?.c ?? 0}`, severity: "amber" });
+    items.push({ name: "Email", ok: failedOut === 0 && Number(pendingIn[0]?.c ?? 0) === 0, detail: `in ${inn[0]?.c ?? 0} · out sent ${out.find((o) => o.status === "sent")?.c ?? 0} · failed ${failedOut} · retrying ${pendingIn[0]?.c ?? 0} · ${personalNote(Number(pers[0]?.c ?? 0))}`, severity: "amber" });
   } catch { /* ignore */ }
 
   const red = items.filter((i) => !i.ok && i.severity !== "amber");
