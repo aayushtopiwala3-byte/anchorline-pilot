@@ -419,6 +419,8 @@ export const aiCalls = pgTable("ai_calls", {
   cacheHit: boolean("cache_hit").default(false),
   ok: boolean("ok").default(true),
   error: text("error"),
+  /** P1-3: schema_invalid | timeout | quota | other (null when ok) */
+  failureReason: text("failure_reason"),
   at: ts("at").defaultNow(),
 }, (t) => [index("ai_calls_at_idx").on(t.at)]);
 

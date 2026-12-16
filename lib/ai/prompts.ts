@@ -48,18 +48,19 @@ ${i.body.slice(0, 8000)}
 export const EMAIL_KINDS = ["condition_change", "question", "rule_break_request", "loosen_request_non_karthik", "other"] as const;
 export const EmailParseSchema = z.object({
   kind: z.enum(EMAIL_KINDS),
-  signer_name: z.string().nullable(),
+  // P1-3: the model often omits optional fields; a missing optional field means "not stated", not an invalid answer
+  signer_name: z.string().nullable().default(null),
   changes: z.array(z.object({
     param: z.string(),
     op: z.enum(["set", "add", "remove"]),
-    value: z.union([z.number(), z.string(), z.boolean(), z.array(z.string()), z.null()]),
-    applies_to_existing: z.boolean().nullable(),
-    effective_from: z.string().nullable(),
+    value: z.union([z.number(), z.string(), z.boolean(), z.array(z.string()), z.null()]).default(null),
+    applies_to_existing: z.boolean().nullable().default(null),
+    effective_from: z.string().nullable().default(null),
     quote: z.string(),
-  })),
-  questions: z.array(z.string()),
-  unsupported: z.array(z.object({ request: z.string(), quote: z.string() })),
-  is_vague: z.boolean(),
+  })).default([]),
+  questions: z.array(z.string()).default([]),
+  unsupported: z.array(z.object({ request: z.string(), quote: z.string() })).default([]),
+  is_vague: z.boolean().default(false),
   confidence: z.number().min(0).max(1),
 });
 export type EmailParse = z.infer<typeof EmailParseSchema>;

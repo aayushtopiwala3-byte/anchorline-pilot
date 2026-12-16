@@ -60,6 +60,9 @@ export async function healthSnapshot() {
     const ai = await db().select({ total: sql<number>`count(*)`, failed: sql<number>`sum(case when ok then 0 else 1 end)` }).from(schema.aiCalls).where(gte(schema.aiCalls.at, since));
     const tot = Number(ai[0]?.total ?? 0), failed = Number(ai[0]?.failed ?? 0);
     items.push({ name: "AI calls (24 h)", ok: tot === 0 || failed / tot < 0.3, detail: `${tot} calls · ${failed} failed`, severity: "amber" });
+    const fr = await aiFailures();
+    const fmt = (b: Record<string, number>) => AI_REASONS.map((k) => `${AI_REASON_LABEL[k]} ${b[k] ?? 0}`).join(" · ");
+    items.push({ name: "AI failures by reason", ok: !fr.amber, detail: `last hour: ${fr.hour.failed}/${fr.hour.total} failed (${(fr.hour.rate * 100).toFixed(1)}%) — ${fmt(fr.hour.by)} · 24 h: ${fr.day.failed}/${fr.day.total} — ${fmt(fr.day.by)}`, severity: "amber" });
     const out = await db().select({ status: schema.emailsOut.status, c: sql<number>`count(*)` }).from(schema.emailsOut).groupBy(schema.emailsOut.status);
     const inn = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(ne(schema.emailsIn.status, PERSONAL_STATUS));
     const pers = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(eq(schema.emailsIn.status, PERSONAL_STATUS));
@@ -73,8 +76,35 @@ export async function healthSnapshot() {
 }
 
 /** Cheap version for the banner on every page (3 queries). Full detail lives on /health. */
+/** P1-3: AI call failures by reason, last hour and last 24 h. Amber when > 5% of the last hour's calls failed
+ *  (at least 5 calls, so one failure overnight doesn't raise a banner). */
+export const AI_REASONS = ["schema_invalid", "timeout", "quota", "other"] as const;
+export const AI_REASON_LABEL: Record<string, string> = { schema_invalid: "schema invalid", timeout: "timeout", quota: "quota", other: "other" };
+export async function aiFailures() {
+  const r = await db().execute(sql`SELECT (at > now() - interval '1 hour') AS hr, failure_reason AS reason, ok, COUNT(*)::int AS n
+    FROM ai_calls WHERE at > now() - interval '24 hours' AND cache_hit = false GROUP BY 1, 2, 3`);
+  const rows = (r.rows ?? []) as { hr: boolean; reason: string | null; ok: boolean; n: number }[];
+  const agg = (hourOnly: boolean) => {
+    const sel = rows.filter((x) => !hourOnly || x.hr);
+    const total = sel.reduce((a, x) => a + x.n, 0); const by: Record<string, number> = {};
+    for (const x of sel) if (!x.ok) by[x.reason ?? "other"] = (by[x.reason ?? "other"] ?? 0) + x.n;
+    const failed = Object.values(by).reduce((a, b) => a + b, 0);
+    return { total, failed, rate: total ? failed / total : 0, by };
+  };
+  const hour = agg(true), day = agg(false);
+  return { hour, day, amber: hour.total >= 5 && hour.rate > 0.05 };
+}
+
 export async function quickHealth() {
   const red: string[] = [];
+  const amber: string[] = [];
+  try {
+    const f = await aiFailures();
+    if (f.amber) {
+      const top = Object.entries(f.hour.by).sort((a, b) => b[1] - a[1])[0];
+      amber.push(`AI failures ${(f.hour.rate * 100).toFixed(0)}% in the last hour (${f.hour.failed} of ${f.hour.total}${top ? `, mostly ${AI_REASON_LABEL[top[0]] ?? top[0]}` : ""}) — the rules-only reader takes over for failed calls`);
+    }
+  } catch { /* ignore */ }
   const missing = missingEnv();
   if (missing.length) red.push(`Missing configuration: ${missing.join(", ")}`);
   let lastTickAt: Date | null = null;
@@ -96,5 +126,5 @@ export async function quickHealth() {
       if (age > (marketish ? 10 : 45)) red.push(`Scheduler stale: last tick ${Math.round(age)} min ago`);
     }
   } catch (e) { red.push(`Database unreachable: ${(e as Error).message.slice(0, 120)}`); }
-  return { ok: red.length === 0, red, lastTickAt };
+  return { ok: red.length === 0, red, amber, lastTickAt };
 }

@@ -61,6 +61,12 @@ export default async function DashLayout({ children }: { children: ReactNode }) 
             <div><b>System health: </b>{health.red.join(" · ")} — <Link href="/health" className="underline">details</Link></div>
           </div>
         )}
+        {health.amber.length > 0 && (
+          <div className="mx-4 mt-4 flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/10 px-4 py-2.5 text-[13px] text-warn md:mx-8" role="status">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <div>{health.amber.join(" · ")} — <Link href="/health" className="underline">details</Link></div>
+          </div>
+        )}
         {practiceBanner && (
           <div className="mx-4 mt-4 rounded-2xl border border-warn/30 bg-warn/10 px-4 py-2.5 text-[13px] text-warn md:mx-8">
             <b>Practice — not the graded account.</b> {pilotStarted ? "The Pilot book is live; switch to Pilot in the top bar." : `The Pilot book starts ${p ? p.startDate : "17 Dec"} at the US open (8:00 pm IST).`}

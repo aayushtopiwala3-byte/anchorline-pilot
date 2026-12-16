@@ -51,10 +51,22 @@ export async function ceilingHit(purpose: string) {
   return s.pipeline >= Number(env("AI_COST_CEILING_USD", "3"));
 }
 
-async function logCall(purpose: string, inTok: number, outTok: number, ok: boolean, cacheHit: boolean, error?: string) {
+/** P1-3: why an AI call failed. Zod/JSON problems are "schema_invalid"; aborts are "timeout"; 429, quota/
+ *  RESOURCE_EXHAUSTED, our own daily ceiling and 503 "high demand" capacity refusals are "quota"; the rest "other". */
+export type AiFailure = "schema_invalid" | "timeout" | "quota" | "other";
+export function classifyAiFailure(error: string, kind?: "schema"): AiFailure {
+  if (kind === "schema") return "schema_invalid";
+  const e = error.toLowerCase();
+  if (/invalid_type|invalid_union|invalid_enum|not json|expected .* received|zod/.test(e)) return "schema_invalid";
+  if (/abort|timed? ?out|timeout|deadline/.test(e)) return "timeout";
+  if (/429|quota|resource_exhausted|rate.?limit|ceiling|"code":503|high demand|overloaded|unavailable/.test(e)) return "quota";
+  return "other";
+}
+
+export async function logCall(purpose: string, inTok: number, outTok: number, ok: boolean, cacheHit: boolean, error?: string, kind?: "schema") {
   const cost = cacheHit ? 0 : costOf(inTok, outTok);
   try {
-    await db().insert(schema.aiCalls).values({ purpose, model: MODEL_ID, inputTokens: inTok, outputTokens: outTok, costUsd: cost, cacheHit, ok, error: error?.slice(0, 400) });
+    await db().insert(schema.aiCalls).values({ purpose, model: MODEL_ID, inputTokens: inTok, outputTokens: outTok, costUsd: cost, cacheHit, ok, error: error?.slice(0, 400), failureReason: ok ? null : classifyAiFailure(error ?? "", kind) });
   } catch { /* never block */ }
   return cost;
 }
@@ -96,9 +108,9 @@ export async function generateJson<T>(opts: {
       const outTok = (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
       const text = (r.text || "").trim().replace(/^```json\s*|```$/g, "");
       let json: unknown;
-      try { json = JSON.parse(text); } catch { lastErr = "not JSON"; total += await logCall(opts.purpose, inTok, outTok, false, false, lastErr); continue; }
+      try { json = JSON.parse(text); } catch { lastErr = "not JSON"; total += await logCall(opts.purpose, inTok, outTok, false, false, lastErr, "schema"); continue; }
       const parsed = opts.schema.safeParse(json);
-      if (!parsed.success) { lastErr = parsed.error.message.slice(0, 300); total += await logCall(opts.purpose, inTok, outTok, false, false, lastErr); continue; }
+      if (!parsed.success) { lastErr = parsed.error.message.slice(0, 300); total += await logCall(opts.purpose, inTok, outTok, false, false, lastErr, "schema"); continue; }
       total += await logCall(opts.purpose, inTok, outTok, true, false);
       await db().insert(schema.aiCache).values({ key, value: parsed.data as object }).onConflictDoNothing();
       return { ok: true, data: parsed.data, cost: total, cached: false };

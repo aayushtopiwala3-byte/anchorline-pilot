@@ -155,3 +155,10 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   scored tickers (one call per ticker, within the tick budget); before, it polled only held tickers, i.e. never.
   GlobeNewswire stays dropped (HTTP 403 to automated clients; no disguised requests) and says so in Health, Sources
   and "Considered, not used".
+- 16 Dec, 15:50 IST, **P1-3 AI failures.** Every AI call now stores a failure reason (`schema_invalid`, `timeout`,
+  `quota`, `other`); the 29 earlier failures were classified (24 schema invalid, 3 quota, 2 other). Gemini 503 "high
+  demand" refusals count as quota (capacity, not a bug). Health shows counts by reason for the last hour and 24 h; an
+  amber banner appears on every page when > 5% of the last hour's (non-cached) calls failed, with at least 5 calls so a
+  single overnight failure doesn't raise it. Top cause fixed: the email interpreter rejected answers that omitted an
+  optional field (`signer_name`, `effective_from`, `value`, …); omitted optional fields now default to null / [] /
+  false, and a genuinely invalid answer is still rejected.

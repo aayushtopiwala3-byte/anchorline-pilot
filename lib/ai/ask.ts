@@ -2,7 +2,7 @@
 import { Type, type Content, type Tool } from "@google/genai";
 import { desc, eq, ilike, or } from "drizzle-orm";
 import { db, schema } from "../db/client";
-import { genai, MODEL_ID, SYSTEM_GUARD, ceilingHit, costOf } from "./client";
+import { classifyAiFailure, genai, MODEL_ID, SYSTEM_GUARD, ceilingHit, costOf } from "./client";
 import { bookSummary, weeks, readiness, costDaily, sourcesLedger, defaultBookId } from "../metrics";
 import { currentConfig, allConfigVersions } from "../store";
 import { senderAddress, siteUrl } from "../env";
@@ -99,7 +99,7 @@ ${SYSTEM_GUARD}`;
     }
     return log("I couldn't finish that answer — please try a simpler question.", used, cost);
   } catch (e) {
-    await db().insert(schema.aiCalls).values({ purpose: "ask", model: MODEL_ID, ok: false, error: (e as Error).message.slice(0, 300) }).catch(() => {});
+    await db().insert(schema.aiCalls).values({ purpose: "ask", model: MODEL_ID, ok: false, error: (e as Error).message.slice(0, 300), failureReason: classifyAiFailure((e as Error).message) }).catch(() => {});
     return log("Ask Anchorline is unavailable right now (AI error). The dashboard has every number.", used, cost);
   }
 }
