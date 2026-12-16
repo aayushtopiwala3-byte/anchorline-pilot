@@ -387,3 +387,17 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   stop at $8.61 vs entry $9.05). Now sorts a copy. P-T002 corrected from Alpaca's fills: 439 × (8.61 − 9.05) =
   −$193.16. No other closed trade had $0. Also: GRAL (both books) and HRMY (PRACTICE) entries were cancelled unfilled
   at the entry limit's time-out — normal.
+- 16 Dec, 21:42 IST, **Pre-freeze fixes (owner's list; no trading rule changed).**
+  1. *Benchmark check, P-T002 QBTS:* the S&P figure was right. SPY was taken at the trade's own fill (14:36:13Z, $691.50)
+     and at the tick that recorded the close ($689.90): −0.23%. The −4.28% was **excess vs the sector ETF (XLK,
+     −0.59%)**, shown under a column wrongly titled "vs S&P 500". Relabelled to "Excess vs benchmark" with the ETF named
+     (vs XLK / vs SPY) on /trades and the Why page. Excess, verdict and the source-trust update were correct; nothing to recompute.
+  2. *Health:* the "0 entries, 0 exits" was the last tick's own step detail. Added a "Book activity" card from the shared
+     bookSummary (the same function as Overview, Weekly and /owner); the tick table now says it is per-tick.
+  3. */trades and Why page:* book name (Pilot / Practice) on every row; stop, target, trailing/breakeven state and horizon
+     ("same-day" / "multi-day, up to day 3"); cancelled entries read "entry cancelled — limit not filled within 2 min, never chased".
+  4. *Sector map (real bug):* "Biotechnology" matched /technology/ before /biotech/, so KRYS and GRAL were Technology/XLK.
+     Health Care now matches first (test added). Re-mapped with scripts/remap-sectors.ts: P-T003, X-T003 KRYS → Health
+     Care/XLV (XLV $174.03 at their own entry, 1-min bar); P-T005, X-T005 GRAL (cancelled, never filled) → Health Care.
+     R-16 re-checked: PILOT Health Care 2 positions 8% (limit 3 / 30%) ok; PRACTICE all sectors 1 position, ok.
+  5. *Home:* the heading already showed the selected book; the browser tab title now does too.

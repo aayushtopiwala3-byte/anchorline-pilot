@@ -1,8 +1,10 @@
 // Finnhub industry → GICS-style sector → SPDR sector ETF (benchmark for learning).
+// Order matters: first match wins. Health Care goes first, because "Biotechnology" contains "technology"
+// (16 Dec: KRYS and GRAL were mapped to Technology / XLK).
 const MAP: [RegExp, string][] = [
+  [/pharma|biotech|health|medical|life sciences|hospital|drug/i, "Health Care"],
   [/semiconductor|technology|software|hardware|computer|internet|electronic|it services|communications equipment/i, "Technology"],
   [/bank|financial|insurance|capital markets|diversified financ|brokerage|asset management|consumer finance/i, "Financials"],
-  [/pharma|biotech|health|medical|life sciences|hospital|drug/i, "Health Care"],
   [/oil|gas|energy|coal|petroleum|pipeline/i, "Energy"],
   [/aerospace|defense|machinery|industrial|construction|engineering|airlines|logistics|transport|building|electrical equipment|trading companies|road|rail|marine|commercial services|professional services/i, "Industrials"],
   [/retail|auto|hotel|restaurant|leisure|textile|apparel|luxury|consumer products|household durables|distributors|diversified consumer|homebuild/i, "Consumer Discretionary"],

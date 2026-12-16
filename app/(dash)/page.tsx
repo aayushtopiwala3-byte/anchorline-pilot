@@ -13,6 +13,12 @@ import { fmtIst, fmtShortDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 
+/** Browser tab shows only the selected book ("Pilot overview" / "Practice overview"). */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const book = await selectedBook((await searchParams).book);
+  return { title: `${bookName(book)} overview · Anchorline` };
+}
+
 export default async function Overview({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
   const book = await selectedBook(sp.book);

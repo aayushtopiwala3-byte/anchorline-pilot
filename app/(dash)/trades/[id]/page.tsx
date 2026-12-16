@@ -5,7 +5,7 @@ import { ExternalLink, Quote } from "lucide-react";
 import { db, schema } from "@/lib/db/client";
 import { Card, Chip, TrustBar, TickerMark, AiLabel, A, Stat } from "@/components/ui";
 import { DebateCards, type DebateCtx } from "@/components/debate";
-import { usd, usdSigned, pct, pctSigned } from "@/lib/fmt";
+import { usd, usdSigned, pct, pctSigned, bookName, horizonLabel, statusLabel, CANCELLED_NOTE } from "@/lib/fmt";
 import { fmtIst, fmtEt } from "@/lib/time";
 import { EVENT_LABEL } from "@/lib/rules/read";
 import { STATUS_ICON, STATUS_LABEL } from "@/lib/learning/trust";
@@ -49,13 +49,13 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
         <div className="flex items-center gap-3">
           <TickerMark ticker={t.ticker} />
           <div>
-            <div className="text-[13px] text-muted"><Link href="/trades" className="hover:underline">Trades</Link> / {t.bookId === "P" ? "Pilot" : "Practice"}</div>
+            <div className="text-[13px] text-muted"><Link href="/trades" className="hover:underline">Trades</Link> / {bookName(t.bookId)} book</div>
             <h1 className="display text-[34px] font-semibold leading-tight">{t.id} · {t.ticker}</h1>
             <div className="text-[13px] text-muted">{t.company} · {t.sector ?? "sector n/a"} · conditions v{t.configVersion} · <code className="text-[12px]">{t.entryClientId}</code></div>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Chip tone={t.status === "closed" ? undefined : "lime"}>{t.status.replace("_", " ")}</Chip>
+          <Chip tone={t.status === "closed" ? undefined : t.status === "entry_cancelled" ? "warn" : "lime"}>{statusLabel(t.status)}{t.status === "entry_cancelled" ? ` — ${CANCELLED_NOTE}` : ""}</Chip>
           {t.verdict && <Chip tone={(t.excess ?? 0) > 0 ? "good" : "bad"}>{t.verdict}</Chip>}
         </div>
       </div>
@@ -115,7 +115,7 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
               {parts.rescaled && <div className="rounded-lg bg-card2 px-2.5 py-1.5 text-[12px]">Raw {parts.raw?.toFixed(1)} of {parts.maxAvailable} → <b>{parts.total.toFixed(1)}</b> · {(parts.notes.find((n) => n.startsWith("scored out of"))) ?? `scored out of ${parts.maxAvailable}, rescaled`}</div>}
               {parts.notes.filter((n) => !n.startsWith("scored out of")).length > 0 && <ul className="mt-2 list-disc pl-4 text-[12px] text-muted">{parts.notes.filter((n) => !n.startsWith("scored out of")).map((n) => <li key={n}>{n}</li>)}</ul>}
               {!!ctx.downgrades?.length && <div className="text-[12px] text-warn">Downgraded to half size: {ctx.downgrades.join("; ")}</div>}
-              <div className="rounded-lg border border-line px-2.5 py-1.5 text-[12px]"><b>Horizon: {t.horizon ?? String(ctx.horizon ?? "MULTI_DAY")}</b> — {t.horizon === "INTRADAY" ? "sold by 3:45 pm ET on the entry day" : "held under the max-hold rule (sold by 3:45 pm ET on the last allowed day)"} · <span className="text-muted">basis: {t.horizonBasis ?? String(ctx.horizonBasis ?? "type default")}</span>
+              <div className="rounded-lg border border-line px-2.5 py-1.5 text-[12px]"><b>Horizon: {horizonLabel(t.horizon ?? String(ctx.horizon ?? "MULTI_DAY"))}</b> — {t.horizon === "INTRADAY" ? "sold by 3:45 pm ET on the entry day" : "held under the max-hold rule (sold by 3:45 pm ET on the last allowed day)"} · <span className="text-muted">basis: {t.horizonBasis ?? String(ctx.horizonBasis ?? "type default")}</span>
                 {(() => { const a = ctx.horizonAi as { suggestion?: string; quote?: string | null; verified?: boolean } | null | undefined; return a?.suggestion ? <div className="mt-0.5 text-muted"><AiLabel /> suggested {a.suggestion}{a.quote ? <> · “{a.quote.slice(0, 160)}”{a.verified ? "" : " (quote not found — ignored)"}</> : null} · shown only, never decides</div> : null; })()}
               </div>
               <div className="text-[12px] text-muted">Read by: {String(ctx.readMode ?? "—")}{read.materiality ? ` · materiality ${String(read.materiality)}/5` : ""}{read.confidence ? ` · confidence ${String(read.confidence)}` : ""}</div>
@@ -137,10 +137,10 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
             <div className="grid grid-cols-2 gap-2">
               <Stat label="Size" value={pct(t.sizePct, 2)} sub={`${t.qty} shares`} />
               <Stat label="Limit" value={usd(t.limitPrice, 2)} sub={`filled ${usd(t.entryPrice, 2)}`} />
-              <Stat label="Stop" value={usd(t.stopPrice, 2)} sub={`−${pct(t.stopPct, 2)} (ATR)`} />
+              <Stat label={(t.trailCount ?? 0) > 0 ? "Stop (trailing)" : t.ratchetDone ? "Stop (breakeven)" : "Stop"} value={usd(t.stopPrice, 2)} sub={(t.trailCount ?? 0) > 0 ? `trailed ${t.trailCount}× (R-X3b)` : `−${pct(t.stopPct, 2)} (ATR) · breakeven at +1R, then trails`} />
               <Stat label="Target" value={usd(t.targetPrice, 2)} sub="bracket take-profit" />
             </div>
-            <div className="text-[12px] text-muted">Sell-by {fmtIst(t.sellBy)} · {notes.riskOffHalved ? "risk-off: size halved · " : ""}{notes.cashFloorShrunk ? "shrunk to keep the cash floor · " : ""}link check {String(notes.linkStatus ?? "—")}</div>
+            <div className="text-[12px] text-muted">Horizon {horizonLabel(t.horizon)} · sell-by {fmtIst(t.sellBy)} · {notes.riskOffHalved ? "risk-off: size halved · " : ""}{notes.cashFloorShrunk ? "shrunk to keep the cash floor · " : ""}link check {String(notes.linkStatus ?? "—")}</div>
           </div>
         </Card>
       </div>
@@ -150,9 +150,9 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
           {t.status === "closed" ? (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="P&L" value={usdSigned(t.pnlUsd, 2)} sub={pctSigned(t.pnlPct)} valueClass={(t.pnlUsd ?? 0) < 0 ? "text-bad" : "text-good"} />
-              <Stat label="S&P 500 (SPY)" value={pctSigned(t.spyReturn)} />
+              <Stat label="S&P 500 (SPY) over the hold" value={pctSigned(t.spyReturn)} />
               <Stat label={`Sector (${t.sectorEtf ?? "n/a"})`} value={pctSigned(t.sectorReturn)} />
-              <Stat label="Excess" value={pctSigned(t.excess)} sub={t.verdict ?? ""} valueClass={(t.excess ?? 0) < 0 ? "text-bad" : "text-good"} />
+              <Stat label={`Excess vs ${t.sectorEtf && t.sectorEtf !== "SPY" && t.sectorReturn !== null ? t.sectorEtf : "SPY"}`} value={pctSigned(t.excess)} sub={t.verdict ?? ""} valueClass={(t.excess ?? 0) < 0 ? "text-bad" : "text-good"} />
             </div>
           ) : <div className="text-[13px] text-muted">Still {t.status.replace("_", " ")}. Exit rules checked every tick: stop/target bracket, ratchet, adverse news, time-stop at {fmtIst(t.sellBy)}.</div>}
           {t.exitRule && <div className="mt-3 text-[13px]">Exit rule <b>{t.exitRule}</b> at {fmtIst(t.exitTime)} · {t.exitReason}</div>}

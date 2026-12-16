@@ -37,3 +37,9 @@ export function shortText(s: string, n = 60) {
   if (depth > 0 && lastOpen >= 0) t = t.slice(0, lastOpen);
   return `${t.replace(/[\s:;,·—-]+$/, "")}…`;
 }
+
+/** Trade display labels shared by /trades and the Why page (16 Dec: book names, horizon, cancelled entries). */
+export const bookName = (id: string | null | undefined) => (id === "P" ? "Pilot" : id === "X" ? "Practice" : id ?? "—");
+export const horizonLabel = (h: string | null | undefined, maxDays = 3) => (h === "INTRADAY" ? "same-day" : `multi-day, up to day ${maxDays}`);
+export const statusLabel = (s: string) => (s === "entry_cancelled" ? "entry cancelled" : s.replace("_", " "));
+export const CANCELLED_NOTE = "limit not filled within 2 min, never chased";

@@ -97,3 +97,14 @@ describe("a missing number is read from the model's own quote (E-01)", () => {
     expect(b.changes[0].value ?? null).toBeNull();
   });
 });
+
+import { sectorOf } from "../lib/sectors";
+describe("sector map (Finnhub industry → GICS)", () => {
+  it("biotech and pharma map to Health Care, not Technology", () => {
+    expect(sectorOf("Biotechnology")).toBe("Health Care");
+    expect(sectorOf("Pharmaceuticals")).toBe("Health Care");
+    expect(sectorOf("Life Sciences Tools & Services")).toBe("Health Care");
+    expect(sectorOf("Semiconductors")).toBe("Technology");
+    expect(sectorOf("Technology")).toBe("Technology");
+  });
+});

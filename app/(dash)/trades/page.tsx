@@ -3,7 +3,7 @@ import { inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db/client";
 import { tradesFor } from "@/lib/metrics";
 import { PageHead, Card, Chip, TickerMark, Empty, ErrorBox, A } from "@/components/ui";
-import { usdSigned, pctSigned, pct } from "@/lib/fmt";
+import { usdSigned, pctSigned, pct, bookName, horizonLabel, statusLabel, CANCELLED_NOTE } from "@/lib/fmt";
 import { fmtIst, etDate } from "@/lib/time";
 import { EVENT_LABEL } from "@/lib/rules/read";
 import { ScoreReportPanel, NearMissPanel } from "@/components/score-report";
@@ -54,23 +54,24 @@ export default async function Trades({ searchParams }: { searchParams: Promise<S
           <span className="ml-auto text-[12px] text-muted">{rows.length} of {all.length}</span>
         </form>
         {rows.length === 0 ? (
-          <Empty title={all.length ? "No trades match these filters" : "No trades yet"}>{all.length ? "Reset the filters to see everything." : `Trades appear when a news event clears the score bar and every risk gate. Practice runs from the 15 Dec US open; Pilot from 17 Dec (today ET: ${etDate()}).`}</Empty>
+          <Empty title={all.length ? "No trades match these filters" : "No trades yet"}>{all.length ? "Reset the filters to see everything." : `Trades appear when a news event clears the score bar and every risk gate. Practice runs from the 15 Dec US open; Pilot from the 16 Dec US open (today ET: ${etDate()}).`}</Empty>
         ) : (
           <div className="overflow-x-auto">
-            <table className="tbl min-w-[1000px]">
-              <thead><tr><th>ID</th><th>Stock</th><th>News</th><th>Score</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>vs S&amp;P 500</th><th>Status</th></tr></thead>
+            <table className="tbl min-w-[1120px]">
+              <thead><tr><th>ID</th><th>Stock</th><th>News</th><th>Score</th><th>Entry</th><th>Stop · target · horizon</th><th>Exit</th><th>P&amp;L</th><th>Excess vs benchmark</th><th>Status</th></tr></thead>
               <tbody>
                 {rows.map((t) => (
                   <tr key={t.id}>
-                    <td><Link href={`/trades/${t.id}`} className="font-semibold underline-offset-2 hover:underline">{t.id}</Link><div className="text-[11px] text-muted">v{t.configVersion}</div></td>
+                    <td><Link href={`/trades/${t.id}`} className="font-semibold underline-offset-2 hover:underline">{t.id}</Link><div className="text-[11px] text-muted">{bookName(t.bookId)} · v{t.configVersion}</div></td>
                     <td><div className="flex items-center gap-2"><TickerMark ticker={t.ticker} /><div><div className="font-medium">{t.ticker}</div><div className="max-w-[140px] truncate text-[11.5px] text-muted">{t.sector}</div></div></div></td>
                     <td className="max-w-[300px]"><A href={t.newsUrl ?? "#"}>{(t.newsHeadline ?? "—").slice(0, 90)}</A><div className="text-[11.5px] text-muted">{EVENT_LABEL[typeOf.get(t.eventId ?? -1) ?? ""] ?? ""} · {t.sourceKey}</div></td>
                     <td className="tnum">{t.score?.toFixed(0)}<div className="text-[11px] text-muted">{t.band}</div></td>
                     <td className="tnum whitespace-nowrap">{t.entryPrice ? `$${t.entryPrice.toFixed(2)}` : `≤$${t.limitPrice?.toFixed(2)}`}<div className="text-[11px] text-muted">{fmtIst(t.entryTime ?? t.entrySubmittedAt)}</div></td>
+                    <td className="tnum whitespace-nowrap text-[12px]">{t.stopPrice ? `stop $${t.stopPrice.toFixed(2)}` : "—"}{(t.trailCount ?? 0) > 0 ? " (trailing)" : ""}<div>{t.targetPrice ? `target $${t.targetPrice.toFixed(2)}` : ""}</div><div className="text-[11px] text-muted">{horizonLabel(t.horizon)}</div></td>
                     <td className="tnum whitespace-nowrap">{t.exitPrice ? `$${t.exitPrice.toFixed(2)}` : "—"}<div className="text-[11px] text-muted">{t.exitRule ?? (t.sellBy ? `sell-by ${fmtIst(t.sellBy)}` : "")}</div></td>
                     <td className={`tnum ${(t.pnlUsd ?? 0) < 0 ? "text-bad" : (t.pnlUsd ?? 0) > 0 ? "text-good" : ""}`}>{t.pnlUsd !== null ? usdSigned(t.pnlUsd, 2) : "—"}<div className="text-[11px]">{t.pnlPct !== null ? pctSigned(t.pnlPct) : ""}</div></td>
-                    <td className="tnum">{t.excess !== null ? pctSigned(t.excess) : "—"}<div className="text-[11px] text-muted">{t.verdict ?? ""}</div></td>
-                    <td><Chip tone={t.status === "closed" ? undefined : t.status === "entry_cancelled" ? "warn" : "lime"}>{t.status.replace("_", " ")}</Chip><div className="mt-1 text-[11px] text-muted">size {pct(t.sizePct, 1)}</div></td>
+                    <td className="tnum">{t.excess !== null ? pctSigned(t.excess) : "—"}<div className="text-[11px] text-muted">{t.excess !== null ? `vs ${t.sectorEtf && t.sectorEtf !== "SPY" && t.sectorReturn !== null ? t.sectorEtf : "SPY"} · ${t.verdict ?? ""}` : ""}</div></td>
+                    <td><Chip tone={t.status === "closed" ? undefined : t.status === "entry_cancelled" ? "warn" : "lime"}>{statusLabel(t.status)}</Chip><div className="mt-1 max-w-[150px] text-[11px] text-muted">{t.status === "entry_cancelled" ? CANCELLED_NOTE : `size ${pct(t.sizePct, 1)}`}</div></td>
                   </tr>
                 ))}
               </tbody>
