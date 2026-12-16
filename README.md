@@ -229,6 +229,8 @@ Insider: an open-market purchase (Form 4 code P) of at least 100 shares and $10,
 the latest 100 filings). Attention: yesterday's English Wikipedia views of the company's article ≥ 2× the 30-day median
 (median at least 50 views; the article must be described as a company) adds 3 confirmation points. When a feed is off,
 or has no data for a stock, its points leave the maximum and the score is rescaled.
+Both flags are OFF for the pilot: on the last 24 h, switching them on cut signals at or above the half bar from 4
+to 1 (a healthy feed that finds nothing returns its points to the maximum). See DECISIONS.md, B-4.
 
 ### Privacy filter
 One Gmail is used (a dedicated mailbox couldn't be created). Only mail from the authorised sender and pilot-related

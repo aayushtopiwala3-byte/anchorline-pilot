@@ -329,3 +329,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   5%" but returned value null, so nothing was applied. A missing value is now taken from the single number in the
   model's own quote (two numbers or none → still not applied). (2) E-02: the every-minute tick took the rehearsal email
   while the script was waiting for it. The tick now leaves rehearsal emails to the rehearsal script.
+- 16 Dec, 17:55 IST, **B-4 decision: insider and attention feeds built and verified, left OFF.** Replay of the last 24 h
+  (397 scored signals, 269 tickers): insider lookups ok 268 (9 qualifying buys, e.g. GEV director 1,500 sh at $696,
+  BFH CFO 10,000 sh at $22.23); attention lookups ok 169 (3 spikes: RIO, CPAY, PJT). Tightened first after a looser
+  run showed noise (person/court-case articles, 2-view pages, a 43-share buy, prices missed after a footnote). Result
+  with both on: at/above 60 went from 4 to 1 (IRDM 66.7 → 61.3, QBTS 63.8 → 58.7, KRYS 62.7 → 59.5, GRAL 61.2 → 58.0)
+  because a healthy feed that finds nothing puts its 5 or 3 points back into the maximum. That works against the goal of
+  20 well-reasoned trades and none of tonight's candidates gained, so both flags stay OFF; Sources says "deferred — feed
+  off; scores rescaled". One command turns either on (RUNBOOK hot-fix flags).
