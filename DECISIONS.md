@@ -182,3 +182,10 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   16 Dec is due at 19:15 IST today (`report_time_ist` 19:15; 16 Dec is a PRACTICE trading day), goes to
   `PRACTICE_REPORT_TO`, and is sent from the system Gmail (`GMAIL_ADDRESS`). Health now has a "Daily report" line per
   book: next due time, recipients and sender (masked), and the last report's subject and status once sent.
+
+### BUILD_SPEC_V3 (16 Dec)
+- 16 Dec, 16:05 IST, **V3 P0-1 paper-account prefix (R-01b).** Every tick, each book reads /v2/account; if the account
+  number does not start with "PA" the book is set to halted (reason R-01b) before any order — entries and exits —
+  and Health shows red (quick banner + a per-book "paper account (R-01b)" line). The halt clears itself if a later
+  tick sees a PA account. The stored account number now follows the live one, so the same-account check uses current
+  data. Test: "PA3HT12IL" passes, "3HT12IL" halts.

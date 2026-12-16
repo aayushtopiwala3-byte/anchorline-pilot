@@ -36,3 +36,8 @@ export function accountsDistinct(practice: string | null | undefined, pilot: str
 export function bookPhaseFor(today: string, startDate: string, endDate: string) {
   return today < startDate ? "before" : today > endDate ? "after" : "active";
 }
+
+/** R-01b: Alpaca paper account numbers start with "PA". Anything else is treated as a live account → halt the book. */
+export function isPaperAccountNumber(n: string | null | undefined) {
+  return typeof n === "string" && /^PA/.test(n.trim());
+}

@@ -8,6 +8,7 @@ import { getSourceHealth } from "./sources/common";
 import { CHANNELS } from "./sources/registry";
 import { fmtIst } from "./time";
 import { reportStatus } from "./report";
+import { isPaperAccountNumber } from "./rules/gates";
 import { minutesAgo, etDate } from "./time";
 import { getCalendar } from "./alpaca/data";
 import { isTradingDay } from "./calendar";
@@ -39,6 +40,7 @@ export async function healthSnapshot() {
       if (recon?.value?.orphans?.length) items.push({ name: `Reconcile ${b.name}`, ok: false, detail: `positions without a trade: ${recon.value.orphans.map((o) => o.symbol).join(", ")}`, severity: "red" });
     }
     const p = books.find((b) => b.id === "P"); const x = books.find((b) => b.id === "X");
+    for (const b of [x, p]) if (b?.accountNumber) items.push({ name: `${b.name}: paper account (R-01b)`, ok: isPaperAccountNumber(b.accountNumber), detail: isPaperAccountNumber(b.accountNumber) ? `account …${b.accountNumber.slice(-4)} starts with "PA"` : `account does not start with "PA" — book halted`, severity: "red" });
     if (p && x?.accountNumber && p.accountNumber) items.push({ name: "Books use different accounts", ok: p.accountNumber !== x.accountNumber, detail: p.accountNumber !== x.accountNumber ? "yes" : "SAME ACCOUNT — entries halted", severity: "red" });
     if (p && etDate() < p.startDate) {
       const c = await kvGet<{ clean: boolean; orders: number; positions: number }>("clean:P");

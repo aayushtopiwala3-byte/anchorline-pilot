@@ -42,3 +42,12 @@ describe("P0-5 score out of what's available", () => {
     expect(all.total).toBe(all.raw);
   });
 });
+
+import { isPaperAccountNumber } from "../lib/rules/gates";
+describe("V3 P0-1 paper-account prefix (R-01b)", () => {
+  it('"PA3HT12IL" passes; "3HT12IL" halts', () => {
+    expect(isPaperAccountNumber("PA3HT12IL")).toBe(true);
+    expect(isPaperAccountNumber("3HT12IL")).toBe(false);
+    expect(isPaperAccountNumber(null)).toBe(false);
+  });
+});

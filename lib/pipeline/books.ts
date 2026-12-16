@@ -12,7 +12,7 @@ import { calDay, closeMinus, isTradingDay, sellByFor, type CalDay } from "../cal
 import { etDate, etMinutes, hhmmToMin, minutesAgo, etToUtc } from "../time";
 import { applyCashFloor, bracketPrices, round2, sharesFor, stopPct as stopPctFor } from "../rules/size";
 import { recentHalt, upcomingEarnings } from "../sources/context";
-import { accountsDistinct, bookPhaseFor, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
+import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
 import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
 
@@ -68,7 +68,16 @@ export async function runBook(book: Book, ctx: BookCtx, log: Log) {
   if (!cfgCheck.ok) { log(`R-02 account config drift: ${cfgCheck.detail}`); out.notes.push("R-02 drift"); }
 
   const account = await getAccount(id);
-  if (!book.accountNumber) await db().update(schema.books).set({ accountNumber: account.account_number }).where(eq(schema.books.id, id));
+  if (book.accountNumber !== account.account_number) await db().update(schema.books).set({ accountNumber: account.account_number }).where(eq(schema.books.id, id));
+  // R-01b: every tick, the account behind this book's keys must be a paper account ("PA…"); otherwise halt the book
+  // before any order (entries AND exits) and let Health show red.
+  if (!isPaperAccountNumber(account.account_number)) {
+    const reason = `R-01b account ${String(account.account_number ?? "?").slice(0, 2)}… is not a paper account (must start with "PA")`;
+    if (book.status !== "halted" || book.haltedReason !== reason) await db().update(schema.books).set({ status: "halted", haltedReason: reason }).where(eq(schema.books.id, id));
+    await audit("system", "paper_prefix_halt", { book: id });
+    log(reason); out.notes.push("R-01b halt"); return out;
+  }
+  if (book.status === "halted" && book.haltedReason?.startsWith("R-01b")) await db().update(schema.books).set({ status: "scheduled", haltedReason: null }).where(eq(schema.books.id, id));
   const equity = Number(account.equity); const cash = Number(account.cash); const lastEquity = Number(account.last_equity);
   const positions = await getPositions(id);
   const posBy = new Map(positions.map((p) => [p.symbol, p]));
