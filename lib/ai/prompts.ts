@@ -64,7 +64,7 @@ export const EmailParseSchema = z.object({
     quote: z.string(),
   })).default([]),
   questions: z.array(z.string()).default([]),
-  unsupported: z.array(z.object({ request: z.string(), quote: z.string() })).default([]),
+  unsupported: z.array(z.object({ request: z.string().nullish().transform((v) => v ?? ""), quote: z.string().nullish().transform((v) => v ?? "") })).nullish().transform((v) => v ?? []),
   is_vague: z.boolean().default(false),
   confidence: z.number().min(0).max(1),
 });

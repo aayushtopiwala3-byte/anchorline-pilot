@@ -94,7 +94,9 @@ ${SYSTEM_GUARD}`;
       await db().insert(schema.aiCalls).values({ purpose: "ask", model: MODEL_ID, inputTokens: u.promptTokenCount || 0, outputTokens: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), costUsd: c, ok: true });
       const calls = r.functionCalls || [];
       if (!calls.length) return log((r.text || "That's not in the records.").trim(), used, cost);
-      contents.push({ role: "model", parts: calls.map((fc) => ({ functionCall: fc })) });
+      // send the model's own turn back unchanged: Gemini 3 needs each functionCall part's thought_signature
+      const modelTurn = r.candidates?.[0]?.content;
+      contents.push(modelTurn?.parts?.length ? { role: "model", parts: modelTurn.parts } : { role: "model", parts: calls.map((fc) => ({ functionCall: fc })) });
       const responses = [];
       for (const fc of calls) {
         used.push(fc.name || "?");

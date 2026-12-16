@@ -337,3 +337,12 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   because a healthy feed that finds nothing puts its 5 or 3 points back into the maximum. That works against the goal of
   20 well-reasoned trades and none of tonight's candidates gained, so both flags stay OFF; Sources says "deferred — feed
   off; scores rescaled". One command turns either on (RUNBOOK hot-fix flags).
+- 16 Dec, 17:58 IST, **B-6 grader rehearsal on PRACTICE: 13/13** (12 brief emails + "We need more trades this week").
+  Run 1 12/13 (E-05), run 2 11/13 (E-01, E-02), both fixed above; run 3 13/13. Rehearsal versions v3–v10 archived;
+  live conditions are v1 → v2 only, v2 in force (verified identical). Replies went to PRACTICE_REPORT_TO only.
+- 16 Dec, 17:59 IST, **FIX (real breakage): Ask Anchorline tool calls failed** ("Function call is missing a
+  thought_signature"). Gemini 3 needs the model's own functionCall parts sent back with their thought signatures; the
+  loop rebuilt them without. It now sends the model's turn back unchanged. Checked live: a two-tool question answered
+  (listTrades, getConditions, $0.0018) and "raise the limit to 20%" still refused. Also: the email reader's
+  "unsupported" list now reads a missing field as blank (6 schema failures during the rehearsal). These two caused the
+  9% AI-failure banner; the debate_bear nulls in that hour were from before the 17:3x fix.
