@@ -154,6 +154,9 @@ export const trades = pgTable("trades", {
   company: text("company"),
   sector: text("sector"),
   sectorEtf: text("sector_etf"),
+  /** V3 R-X9: INTRADAY | MULTI_DAY and why */
+  horizon: text("horizon"),
+  horizonBasis: text("horizon_basis"),
   status: text("status").notNull(), // pending_entry | open | closing | closed | entry_cancelled
   entryClientId: text("entry_client_id"),
   entryAlpacaId: text("entry_alpaca_id"),

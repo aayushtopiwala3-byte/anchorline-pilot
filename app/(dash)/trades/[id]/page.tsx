@@ -114,6 +114,9 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
               {parts.rescaled && <div className="rounded-lg bg-card2 px-2.5 py-1.5 text-[12px]">Raw {parts.raw?.toFixed(1)} of {parts.maxAvailable} → <b>{parts.total.toFixed(1)}</b> · {(parts.notes.find((n) => n.startsWith("scored out of"))) ?? `scored out of ${parts.maxAvailable}, rescaled`}</div>}
               {parts.notes.filter((n) => !n.startsWith("scored out of")).length > 0 && <ul className="mt-2 list-disc pl-4 text-[12px] text-muted">{parts.notes.filter((n) => !n.startsWith("scored out of")).map((n) => <li key={n}>{n}</li>)}</ul>}
               {!!ctx.downgrades?.length && <div className="text-[12px] text-warn">Downgraded to half size: {ctx.downgrades.join("; ")}</div>}
+              <div className="rounded-lg border border-line px-2.5 py-1.5 text-[12px]"><b>Horizon: {t.horizon ?? String(ctx.horizon ?? "MULTI_DAY")}</b> — {t.horizon === "INTRADAY" ? "sold by 3:45 pm ET on the entry day" : "held under the max-hold rule (sold by 3:45 pm ET on the last allowed day)"} · <span className="text-muted">basis: {t.horizonBasis ?? String(ctx.horizonBasis ?? "type default")}</span>
+                {(() => { const a = ctx.horizonAi as { suggestion?: string; quote?: string | null; verified?: boolean } | null | undefined; return a?.suggestion ? <div className="mt-0.5 text-muted"><AiLabel /> suggested {a.suggestion}{a.quote ? <> · “{a.quote.slice(0, 160)}”{a.verified ? "" : " (quote not found — ignored)"}</> : null} · shown only, never decides</div> : null; })()}
+              </div>
               <div className="text-[12px] text-muted">Read by: {String(ctx.readMode ?? "—")}{read.materiality ? ` · materiality ${String(read.materiality)}/5` : ""}{read.confidence ? ` · confidence ${String(read.confidence)}` : ""}</div>
             </div>
           ) : <div className="text-[13px] text-muted">Score parts not stored.</div>}

@@ -9,6 +9,7 @@ import { etParts } from "./time";
 import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./inbox/dates";
 import { haltBlocks, staleQuoteBlocks, earningsBlocks, bandAfterDowngrades, BOOK_KEY_ENV, accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks } from "./rules/gates";
 import { ambiguousTickerOk } from "./rules/tickers";
+import { horizonFor, sellByForHorizon } from "./rules/horizon";
 import { classifyInbound } from "./inbox/privacy";
 import { isAuthorised, regexParse, overrideKind } from "./inbox/process";
 import { askRefusal } from "./ai/ask";
@@ -106,6 +107,8 @@ export function runGolden(): GoldenResult[] {
     [ambiguousTickerOk("NOW", { channel: "prnewswire", text: "NOW is the time" }), ambiguousTickerOk("CAT", { channel: "prnewswire", text: "(NYSE: CAT) beats" }), ambiguousTickerOk("COST", { channel: "prnewswire", text: "Costco shares jump", companyName: "Costco Wholesale Corporation" })]));
   r.push(check("R-16", "Sector: 3 tech held → 4th tech rejected; 28% tech + 4% order → rejected", [true, true],
     [!!sectorBlocks([1, 2, 3].map(() => ({ sector: "Technology", value: 4000 })), { sector: "Technology", value: 4000 }, 100000, 3, 30), !!sectorBlocks([{ sector: "Technology", value: 28000 }], { sector: "Technology", value: 4000 }, 100000, 3, 30)]));
+  r.push(check("R-X9", "Horizon: analyst upgrade (type default) entered 10:05 ET → sell 15:45 ET same day; earnings beat → day-3 rule (Mon 21 Dec)", ["INTRADAY", "2026-12-17T20:45:00.000Z", "MULTI_DAY", "2026-12-21"],
+    [horizonFor("analyst_upgrade", null).horizon, sellByForHorizon(DEC_2026, "2026-12-17", "INTRADAY", 3, "2026-12-23").at.toISOString(), horizonFor("earnings_beat", null).horizon, sellByForHorizon(DEC_2026, "2026-12-17", "MULTI_DAY", 3, "2026-12-23").date]));
   // G-15 weeks
   const w = weekWindowsPure(DEC_2026, ["2026-12-15", "2026-12-18"], ["2026-12-17", "2026-12-31"]);
   r.push(check("G-15", "Week 0 = 4 days; Week 1 = 17,18,21,22,23; Week 2 = 24,28,29,30,31", [4, ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]], [w[0].days.length, w[1].days, w[2].days]));

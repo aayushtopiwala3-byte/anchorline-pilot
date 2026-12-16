@@ -43,6 +43,8 @@ export type EventRead = {
   key_quote: string;
   what_would_invalidate: string;
   confidence: number;
+  horizon_suggestion?: "INTRADAY" | "MULTI_DAY" | null;
+  horizon_quote?: string | null;
 };
 
 const RUMOUR = /\b(reportedly|sources say|people familiar|in talks|exploring a sale|considering|rumou?r|according to sources|weighing)\b/i;

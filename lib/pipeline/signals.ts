@@ -5,6 +5,7 @@ import { db, schema } from "../db/client";
 import { normTitle } from "../sources/common";
 import { channelTier, effectiveTrust, ensureSource, mean } from "../sources/registry";
 import { bandAfterDowngrades } from "../rules/gates";
+import { horizonFor, type CalRow } from "../rules/horizon";
 import { ambiguousTickerOk, isAmbiguousTicker, writtenAsTicker } from "../rules/tickers";
 import { rulesRead, quoteFound, INJECTION_RE, POSITIVE_TYPES, DEFAULT_WEIGHTS, family, type EventRead } from "../rules/read";
 import { scoreSignal, bandFor, biggestGap, NEAR_MISS_BAND, type Band } from "../rules/score";
@@ -314,6 +315,8 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       band = bandAfterDowngrades(band, downgrades);
     }
     const sector = sectorOf((await profile(ev.ticker))?.finnhubIndustry);
+    const hp = horizonFor(read.event_type, await calibrationRow(read.event_type)); // R-X9: data beats default; AI never decides
+    const hq = read.horizon_quote ?? null;
     const context = {
       price: snap?.price ?? null, ask: snap?.ask ?? null, bid: snap?.bid ?? null, prevClose: snap?.prevClose ?? null, movePct, relVol,
       atr: atr14(mk.bars), adv: u.adv, company: u.asset.name, sector, sectorEtf: sectorEtf(sector),
@@ -323,6 +326,8 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       read, url: item.url, headline: item.headline, publishedAt: ev.earliestAt, channel: item.channel, publisher: item.publisher, author: item.author,
       ageMin, spy: snaps.SPY?.price ?? null, corroboratedBy: corr.matched, independentPublishers: corr.independentPublishers, hasTierA: corr.hasTierA,
       materiality: read.materiality, rulesVersion: 2,
+      horizon: hp.horizon, horizonBasis: hp.basis,
+      horizonAi: read.horizon_suggestion ? { suggestion: read.horizon_suggestion, quote: hq, verified: !!hq && quoteFound(hq, `${item.headline}. ${item.bodyText || ""}`) } : null,
     };
     if (primarySrc.status === "red_flag") {
       const sid = await recordSignal(ev, read, parts, "rejected", "R-S6", "primary source is red-flagged — it can only corroborate; shadow-tracked", ctx, context, band, true);
@@ -372,3 +377,13 @@ export async function recentCandidates(sinceMinutes = 90) {
 }
 
 export { kvGet };
+
+/** Latest calibration replay row for an event type (cached 10 min). */
+let _cal: { at: number; rows: CalRow[] } | null = null;
+export async function calibrationRow(type: string): Promise<CalRow | null> {
+  if (!_cal || Date.now() - _cal.at > 600_000) {
+    const r = (await db().select().from(schema.calibrationRuns).orderBy(desc(schema.calibrationRuns.ranAt)).limit(1))[0];
+    _cal = { at: Date.now(), rows: (((r?.results as { rows?: CalRow[] }) ?? {}).rows ?? []) };
+  }
+  return _cal.rows.find((x) => x.type === type) ?? null;
+}

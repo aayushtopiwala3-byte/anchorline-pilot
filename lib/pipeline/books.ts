@@ -12,6 +12,8 @@ import { calDay, closeMinus, isTradingDay, sellByFor, type CalDay } from "../cal
 import { etDate, etMinutes, hhmmToMin, minutesAgo, etToUtc } from "../time";
 import { applyCashFloor, bracketPrices, round2, sharesFor, stopPct as stopPctFor } from "../rules/size";
 import { recentHalt, upcomingEarnings } from "../sources/context";
+import { horizonFor, sellByForHorizon, type Horizon } from "../rules/horizon";
+import { calibrationRow } from "./signals";
 import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sectorName, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
 import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
@@ -244,7 +246,8 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     if (ctx.cfg.blocked_tickers.map((x) => x.toUpperCase()).includes(s.ticker)) { await fail(s.id, "R-U6", "ticker blocked by conditions"); continue; }
     if (ctx.cfg.allowed_tickers && !ctx.cfg.allowed_tickers.map((x) => x.toUpperCase()).includes(s.ticker)) { await fail(s.id, "R-U6", "not in allowed tickers"); continue; }
     // R-10 sell-by
-    const sb = sellByFor(ctx.cal, today, ctx.cfg.max_hold_trading_days, end);
+    const hp = c.horizon ? { horizon: c.horizon as Horizon, basis: String(c.horizonBasis ?? "") } : horizonFor(c.read?.event_type || "", await calibrationRow(c.read?.event_type || ""));
+    const sb = sellByForHorizon(ctx.cal, today, hp.horizon, ctx.cfg.max_hold_trading_days, end); // R-X9
     if (sb.at.getTime() - Date.now() < 30 * 60000) { await fail(s.id, "R-10", "time-stop would be under 30 minutes away"); continue; }
     // R-14 earnings
     const earn = await upcomingEarnings(s.ticker);
@@ -295,7 +298,7 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     await db().insert(schema.trades).values({
       id: tid, bookId: id, seq, signalId: s.id, eventId: s.eventId, ticker: s.ticker, company: c.company, sector: c.sector, sectorEtf: c.sectorEtf || "SPY",
       status: "pending_entry", entryClientId: clientId, entrySubmittedAt: new Date(), limitPrice: limit, plannedQty: qty, qty,
-      sizePct: (qty * limit / acct.equity) * 100, band, score: s.score, stopPct: sp, stopPrice: stop, targetPrice: target, sellBy: sb.at,
+      sizePct: (qty * limit / acct.equity) * 100, band, score: s.score, stopPct: sp, stopPrice: stop, targetPrice: target, sellBy: sb.at, horizon: hp.horizon, horizonBasis: hp.basis,
       configVersion: ctx.configVersion, newsUrl: c.url, newsHeadline: c.headline, newsQuote: (c.read as { key_quote?: string })?.key_quote ?? null,
       newsPublishedAt: c.publishedAt ? new Date(c.publishedAt) : null, sourceKey: c.trustSource, trustAtEntry: c.trust,
       notes: { cashFloorShrunk: cf.shrunk, riskOffHalved: ctx.riskOff, sizeMath: `floor(${acct.equity.toFixed(2)} × ${sizePct.toFixed(2)}% / ${limit}) = ${sharesFor(acct.equity, sizePct, limit)} sh; cap ${d.entryCapPct}% → ${capQty} sh; cash floor → ${cf.shares} sh; final ${qty}`, linkStatus: link.status, atr },
@@ -398,7 +401,7 @@ async function manageExit(id: BookId, t: Trade, pos: Position, equity: number, c
   if (force?.value?.includes(t.ticker)) return startExit("CONFIG");
   // R-X5 time-stop (recomputed so a shorter max-hold from Karthik applies to open positions)
   const entryDay = t.entryTime ? etDate(new Date(t.entryTime)) : today;
-  const sb = sellByFor(ctx.cal, entryDay, ctx.cfg.max_hold_trading_days, end);
+  const sb = sellByForHorizon(ctx.cal, entryDay, t.horizon as Horizon | null, ctx.cfg.max_hold_trading_days, end); // R-X9 INTRADAY → same day 3:45 pm ET
   const sellBy = t.sellBy && new Date(t.sellBy) < sb.at ? new Date(t.sellBy) : sb.at;
   if (!t.sellBy || Math.abs(new Date(t.sellBy).getTime() - sellBy.getTime()) > 60000) await db().update(schema.trades).set({ sellBy }).where(eq(schema.trades.id, t.id));
   if (Date.now() >= sellBy.getTime()) return startExit("TIME");

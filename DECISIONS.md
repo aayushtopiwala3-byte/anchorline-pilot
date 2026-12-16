@@ -203,3 +203,14 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   "Largest sector" tile; the daily report lists sector exposure under "Still holding". Live config v2 does not store
   the two keys, so the defaults (3 / 30) apply until an email changes them. Tests in tests/golden.test.ts; R-01b,
   R-U8 and R-16 also run on /selftest.
+- 16 Dec, 16:25 IST, **V3 P0-4 catalyst horizon (R-X9).** Each signal gets INTRADAY or MULTI_DAY (`lib/rules/horizon.ts`),
+  stored on the signal context and on the trade (`trades.horizon`, `horizon_basis`). Type defaults from the spec;
+  the 90-day calibration replay (16 Dec run) overrides when n ≥ 15: day-1 median excess above the day-2/day-3 medians
+  → INTRADAY, otherwise MULTI_DAY. With today's calibration data: exec_appointment → INTRADAY (data agrees with the
+  default); analyst_upgrade (n 213: −0.15% / +0.01% / +0.05%) and product_launch (n 58: +0.16% / +0.04% / +1.10%)
+  → MULTI_DAY, overriding their INTRADAY default; buyback, contract_win, guidance_raise, dividend_increase,
+  mna_target, fda_approval → MULTI_DAY (data agrees); earnings_beat (n 4) and other_positive (n 0) keep their
+  defaults (MULTI_DAY / INTRADAY). INTRADAY trades are time-stopped at close − 15 min on the entry day (3:45 pm ET;
+  12:45 pm on half-days) and count as completed trades; MULTI_DAY keeps the max-hold rule. The AI reader now returns
+  an optional horizon suggestion with a verbatim quote (prompt event-reader-v2); it is shown in the Why panel with
+  "shown only, never decides". Tests: tests/horizon.test.ts; R-X9 on /selftest.
