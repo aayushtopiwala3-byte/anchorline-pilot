@@ -6,6 +6,7 @@ import { updateBeta, outcomeScore, statusFor, noiseWeight } from "./learning/tru
 import { rulesRead, quoteFound, INJECTION_RE } from "./rules/read";
 import { derived, defaultConfig, ConfigSchema } from "./config/schema";
 import { etParts } from "./time";
+import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./inbox/dates";
 
 /** Alpaca calendar for Dec 2026 (24 Dec half-day, 25 Dec holiday) — matches /v2/calendar. */
 export const DEC_2026: CalDay[] = [
@@ -66,6 +67,11 @@ export function runGolden(): GoldenResult[] {
   r.push(check("G-10", "Limit 5% while holding 8.6% → trim to 4%; entry cap 4%", [4, 4], [trimTarget(8.6, 5), derived({ ...defaultConfig("2026-12-23"), position_limit_pct: 5 }).entryCapPct]));
   // G-13 regime (v2 rules, 16 Dec: risk-off halves size and blocks full size; it no longer subtracts 10 points)
   r.push(check("G-13", "VIX 27 → risk-off; no score penalty (v2 — size ×0.5 instead)", [true, 0], [riskOff(27, 25, false, 0), scoreSignal({ ...base, riskOff: true }).penalties]));
+  // P0-4 dates (email words + calendar decide the date, never the model)
+  const DC = [{ date: "2026-12-17", close: "16:00" }, { date: "2026-12-18", close: "16:00" }, { date: "2026-12-21", close: "16:00" }, { date: "2026-12-24", close: "13:00" }, { date: "2026-12-28", close: "16:00" }];
+  r.push(check("D-01", "Tue 15 Dec: \"by Thursday's close\" → 17 Dec 15:45 ET", ["2026-12-17", "15:45"], [resolveDateRef("Close everything by Thursday's close.", "2026-12-15")?.date, closeMinus15Hhmm("2026-12-17", DC)]));
+  r.push(check("D-02", "\"until December 31st\" → 2026-12-31; \"5 January\" → 2027-01-05", ["2026-12-31", "2027-01-05"], [resolveDateRef("extend until December 31st", "2026-12-15")?.date, resolveDateRef("until 5 January", "2026-12-15")?.date]));
+  r.push(check("D-03", "Fri: \"tomorrow's close\" → Mon 21 Dec; 24 Dec half-day → 12:45 ET", ["2026-12-21", "12:45"], [tradingDayOnOrAfter(resolveDateRef("by tomorrow's close", "2026-12-18")!.date, DC), closeMinus15Hhmm("2026-12-24", DC)]));
   // G-15 weeks
   const w = weekWindowsPure(DEC_2026, ["2026-12-15", "2026-12-18"], ["2026-12-17", "2026-12-31"]);
   r.push(check("G-15", "Week 0 = 4 days; Week 1 = 17,18,21,22,23; Week 2 = 24,28,29,30,31", [4, ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]], [w[0].days.length, w[1].days, w[2].days]));

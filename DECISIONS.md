@@ -128,3 +128,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   v1 (brief defaults) → v2 (calibration: event weights, scoring rules v2; thresholds and risk unchanged). /conditions
   has a "Show rehearsal archive" toggle. `npm run rehearsal` now archives the versions it creates instead of adding a
   "restored defaults" version, and verifies live conditions are identical to before.
+- 16 Dec, 16:05 IST, **P0-4 date parsing.** Dates in a condition-change email now come from the email's own words and
+  the exchange calendar (`lib/inbox/dates.ts`), not the model: explicit dates ("31 December", "Dec 31", "December
+  31st") take this year or next year once past (the old regex fallback hard-coded 2026/2027); a weekday means the next
+  such day; "tomorrow (Thursday)" that disagree → both days paused + a confirm request; "by <day>'s close" → that
+  trading day's close − 15 min, rolling weekends/holidays to the next trading day and using early closes on half-days
+  (24 Dec → 12:45 ET); a named single day pauses exactly 00:00–23:59 ET. The model's date is only a fallback (still
+  year-corrected; a past close-out is still refused). Three tests added (wrong weekday from the model, explicit date
+  without a year, weekend roll + half-day) plus golden D-01…D-03 so /selftest shows them live.

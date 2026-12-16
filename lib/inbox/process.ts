@@ -10,6 +10,7 @@ import { sendMail, esc, footerHtml, footerText } from "../mail/send";
 import { answerQuestion } from "../ai/ask";
 import { addDays, etDate, etParts, etToUtc, fmtEt, fmtIst, hhmmToMin } from "../time";
 import { getCalendar } from "../alpaca/data";
+import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./dates";
 
 type EmailRow = typeof schema.emailsIn.$inferSelect;
 
@@ -26,22 +27,7 @@ const PARAM_DOC = (Object.keys(PARAM_LABELS) as ConfigKey[]).map((k) => `- ${k}:
 // ---------- regex fallback (§6.3) ----------
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 function resolveDay(text: string): string | null {
-  const t = text.toLowerCase();
-  const today = etDate();
-  if (/\btomorrow\b/.test(t)) return addDays(today, 1);
-  if (/\btoday\b|\btonight\b/.test(t)) return today;
-  for (let i = 0; i < 7; i++) if (new RegExp(`\\b${WEEKDAYS[i]}`).test(t)) {
-    const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
-    let delta = (i - dow + 7) % 7; if (delta === 0 && !/\btoday\b/.test(t)) delta = 0;
-    return addDays(today, delta);
-  }
-  const m = t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(dec|december|jan|january)\b/) || t.match(/\b(dec|december|jan|january)\s+(\d{1,2})\b/);
-  if (m) {
-    const [d, mon] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
-    const month = mon.startsWith("dec") ? "12" : "01"; const year = month === "01" ? "2027" : "2026";
-    return `${year}-${month}-${String(d).padStart(2, "0")}`;
-  }
-  return null;
+  return resolveDateRef(text, etDate())?.date ?? null; // P0-4: one resolver for AI and regex paths
 }
 
 export function regexParse(text: string): EmailParse {
@@ -100,18 +86,28 @@ function nextDow(name: string, today: string) {
   for (let i = 0; i < 8; i++) { const d = addDays(today, i); if (dowOf(d) === name.slice(0, 3)) return d; }
   return null;
 }
-export async function normalizeChanges(changes: EmailParse["changes"], text: string) {
+export async function normalizeChanges(changes: EmailParse["changes"], text: string, calIn?: { date: string; close: string }[]) {
   const today = etDate(); const notes: string[] = [];
-  const cal = await getCalendar().catch(() => [] as { date: string; close: string }[]);
-  const closeMinus15 = (d: string) => { const c = cal.find((x) => x.date === d)?.close || "16:00"; const m = hhmmToMin(c) - 15; return etToUtc(d, `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`); };
+  const cal = calIn ?? await getCalendar().catch(() => [] as { date: string; close: string }[]);
+  const closeMinus15 = (d: string) => etToUtc(d, closeMinus15Hhmm(d, cal));
+  // P0-4: the email's own words decide the date; the model's date is only a fallback
+  const ref = resolveDateRef(text, today);
+  const hasClockTime = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b/i.test(text);
   const out = changes.map((c) => ({ ...c }));
   for (const c of out) {
     if (c.effective_from) { const f = fixYear(c.effective_from, today); if (f !== c.effective_from) notes.push(`I corrected the year in a start time to ${f.slice(0, 10)}`); c.effective_from = f; }
     if (typeof c.value === "string" && ["flatten_all_by", "paused_until", "paused_from", "pilot_end_date"].includes(c.param)) {
       const f = fixYear(c.value, today); if (f !== c.value) notes.push(`I read the date for ${PARAM_LABELS[c.param as ConfigKey] ?? c.param} as ${f.slice(0, 10)} (the current year)`); c.value = f;
     }
-    // close-out deadline: never later than 15 minutes before that day's close, so exits can fill
+    if (c.param === "pilot_end_date" && ref?.how === "explicit" && c.value !== ref.date) c.value = ref.date;
+    // close-out deadline: the named day (rolled to a trading day), never later than 15 minutes before its close
     if (c.param === "flatten_all_by" && typeof c.value === "string") {
+      if (ref && !ref.conflict) {
+        const day = tradingDayOnOrAfter(ref.date, cal);
+        if (day !== ref.date) notes.push(`${ref.date} is not a trading day, so the close-out is set for ${day}`);
+        if (hasClockTime) { const hm = new Date(c.value).toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false }); c.value = etToUtc(day, hm).toISOString(); }
+        else c.value = closeMinus15(day).toISOString();
+      }
       const d = etDate(new Date(c.value)); const cap = closeMinus15(d);
       if (new Date(c.value) > cap) c.value = cap.toISOString();
       if (new Date(c.value) < new Date()) { notes.push("The close-out time was already past, so I did not apply it"); c.param = "__past_flatten__"; }
@@ -124,18 +120,16 @@ export async function normalizeChanges(changes: EmailParse["changes"], text: str
     let from = pause.effective_from && new Date(pause.effective_from) > new Date() ? pause.effective_from : null;
     pause.effective_from = null;
     let untilC = out.find((c) => c.param === "paused_until");
-    // the email names a weekday: make sure the pause covers it; if wording and dates disagree, cover both and ask
-    const named = DOW.find((d) => new RegExp(`\\b${d}\\b`, "i").test(text));
-    const namedDate = named ? nextDow(named, today) : null;
-    if (namedDate) {
-      const s0 = etToUtc(namedDate, "00:00"), e0 = etToUtc(namedDate, "23:59");
-      const curFrom = from ? new Date(from) : new Date(); const curUntil = untilC && typeof untilC.value === "string" ? new Date(untilC.value) : null;
-      if (untilC && curUntil && (curFrom > s0 || curUntil < e0)) {
-        const nf = curFrom < s0 ? curFrom : s0; const nu = curUntil > e0 ? curUntil : e0;
-        from = nf > new Date() ? nf.toISOString() : null;
-        untilC.value = nu.toISOString();
-        notes.push(`Your email says "${named!.charAt(0).toUpperCase() + named!.slice(1)}" (${namedDate}) but the dates didn't match, so I paused the whole span to be safe — please confirm the exact day`);
-      }
+    const setUntil = (iso: string) => { if (untilC) untilC.value = iso; else { untilC = { param: "paused_until", op: "set", value: iso, applies_to_existing: null, effective_from: null, quote: pause.quote }; out.push(untilC); } };
+    if (ref && !ref.conflict) {
+      // the email names one day: pause exactly that day (00:00–23:59 ET), whatever the model guessed
+      const s0 = etToUtc(ref.date, "00:00"), e0 = etToUtc(ref.date, "23:59");
+      from = s0 > new Date() ? s0.toISOString() : null; setUntil(e0.toISOString());
+    } else if (ref?.conflict && ref.also) {
+      const a = [ref.date, ref.also].sort();
+      const s0 = etToUtc(a[0], "00:00"), e0 = etToUtc(a[1], "23:59");
+      from = s0 > new Date() ? s0.toISOString() : null; setUntil(e0.toISOString());
+      notes.push(`Your email says ${ref.conflict}, so I paused both days (${a[0]} to ${a[1]}) to be safe — please confirm the exact day`);
     }
     if (from) out.push({ param: "paused_from", op: "set", value: from, applies_to_existing: null, effective_from: null, quote: pause.quote });
     else if (!out.some((c) => c.param === "paused_from")) out.push({ param: "paused_from", op: "set", value: null, applies_to_existing: null, effective_from: null, quote: pause.quote });
