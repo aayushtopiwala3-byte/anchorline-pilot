@@ -11,6 +11,7 @@ import { haltBlocks, staleQuoteBlocks, earningsBlocks, bandAfterDowngrades, BOOK
 import { ambiguousTickerOk } from "./rules/tickers";
 import { horizonFor, sellByForHorizon } from "./rules/horizon";
 import { mergeWithPreset } from "./inbox/presets";
+import { entryReason, reasonGate } from "./rules/reason";
 import { classifyInbound } from "./inbox/privacy";
 import { isAuthorised, regexParse, overrideKind, applyChanges } from "./inbox/process";
 import { askRefusal } from "./ai/ask";
@@ -119,6 +120,12 @@ export function runGolden(): GoldenResult[] {
     const a2 = applyChanges(c0, mergeWithPreset(t2, c0, regexParse(t2).changes).changes, t2).next;
     r.push(check("P-MORE", "\"We need more trades this week\" → 55/65, 12 positions; \"trade more but keep the cap at 5%\" → preset + cap 5%; signed by Anand → refused", [[55, 65, 12], [55, 65, 12, 5], "loosen_request_non_karthik"],
       [[a1.entry_threshold_half, a1.entry_threshold_full, a1.max_open_positions], [a2.entry_threshold_half, a2.entry_threshold_full, a2.max_open_positions, a2.position_limit_pct], overrideKind("other", "Let's trade more this week.\n\nAnand")]));
+  }
+  {
+    const u = "https://www.prnewswire.com/news-releases/acme-raises-guidance-302000000.html"; const qq = "Acme raises full-year revenue guidance to $1.2 billion.";
+    const rr = entryReason({ ticker: "ACME", headline: "Acme raises guidance", source: "prnewswire", score: 72.4, band: "full", sizePct: 4.8, stopPct: 3.1, sellBy: "Mon, Dec 21, 3:45 PM ET", url: u, quote: qq });
+    r.push(check("R-17", "Written reason: full reason with URL + quote passes; no quote → rejected; 60-char reason → rejected", [true, true, true],
+      [reasonGate(rr, u, qq) === null, reasonGate(rr, u, null) !== null, reasonGate(rr.slice(0, 60), u, qq) !== null]));
   }
   // G-15 weeks
   const w = weekWindowsPure(DEC_2026, ["2026-12-15", "2026-12-18"], ["2026-12-17", "2026-12-31"]);

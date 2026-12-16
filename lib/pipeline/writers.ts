@@ -5,6 +5,7 @@ import { generateText, numbersGrounded } from "../ai/client";
 import { REASON_SYSTEM, LESSON_SYSTEM } from "../ai/prompts";
 import { EVENT_LABEL } from "../rules/read";
 import { fmtEt } from "../time";
+import { entryReason, reasonGate } from "../rules/reason";
 
 export function reasonFacts(t: typeof schema.trades.$inferSelect, sig: typeof schema.signals.$inferSelect | null) {
   const comp = (sig?.components || {}) as { trust?: number; event?: number; corroboration?: number; confirmation?: number; freshness?: number; penalties?: number };
@@ -23,17 +24,18 @@ export function reasonFacts(t: typeof schema.trades.$inferSelect, sig: typeof sc
 }
 
 export function templateReason(t: typeof schema.trades.$inferSelect) {
-  return `Bought ${t.ticker} because of "${t.newsHeadline}" (${t.sourceKey}). The signal scored ${(t.score ?? 0).toFixed(1)}/100, enough for a ${t.band}-size position of ${(t.sizePct ?? 0).toFixed(2)}% of the portfolio. Risk is capped by a stop ${(t.stopPct ?? 0).toFixed(2)}% below entry held at the broker, and the position must be sold by ${fmtEt(t.sellBy)}.`;
+  return entryReason({ ticker: t.ticker, headline: t.newsHeadline, source: t.sourceKey, score: t.score, band: t.band ?? "half", sizePct: t.sizePct ?? 0, stopPct: t.stopPct ?? 0, sellBy: fmtEt(t.sellBy), horizon: t.horizon, url: t.newsUrl, quote: t.newsQuote });
 }
-
 export async function writeReason(tradeId: string) {
   const t = (await db().select().from(schema.trades).where(eq(schema.trades.id, tradeId)))[0];
-  if (!t || t.reasonText) return;
+  if (!t || t.reasonMode === "ai") return; // the pre-entry reason (R-17) is kept unless the AI version passes the same gate
   const sig = t.signalId ? (await db().select().from(schema.signals).where(eq(schema.signals.id, t.signalId)))[0] : null;
   const facts = reasonFacts(t, sig);
   const r = await generateText("reason_writer", REASON_SYSTEM, facts);
-  const ok = r.ok && r.text && numbersGrounded(r.text, facts);
-  await db().update(schema.trades).set({ reasonText: ok ? r.text : templateReason(t), reasonMode: ok ? "ai" : "template" }).where(eq(schema.trades.id, tradeId));
+  const aiText = r.ok && r.text ? `${r.text.trim()} Evidence: "${(t.newsQuote ?? "").trim()}" — ${t.newsUrl ?? ""}` : "";
+  const ok = !!aiText && numbersGrounded(r.text!, facts) && !reasonGate(aiText, t.newsUrl, t.newsQuote);
+  if (ok) await db().update(schema.trades).set({ reasonText: aiText, reasonMode: "ai" }).where(eq(schema.trades.id, tradeId));
+  else if (!t.reasonText) await db().update(schema.trades).set({ reasonText: templateReason(t), reasonMode: "template" }).where(eq(schema.trades.id, tradeId));
 }
 
 export async function writeLesson(tradeId: string, trustLine: string) {

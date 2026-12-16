@@ -9,10 +9,11 @@ import { snapshots, dailyBars, atr14 } from "../alpaca/data";
 import { type Book, bookEnd, kvGet, kvSet, audit } from "../store";
 import { derived, type PilotConfig } from "../config/schema";
 import { calDay, closeMinus, isTradingDay, sellByFor, type CalDay } from "../calendar";
-import { etDate, etMinutes, hhmmToMin, minutesAgo, etToUtc } from "../time";
+import { etDate, etMinutes, hhmmToMin, minutesAgo, etToUtc, fmtEt } from "../time";
 import { applyCashFloor, bracketPrices, round2, sharesFor, stopPct as stopPctFor } from "../rules/size";
 import { recentHalt, upcomingEarnings } from "../sources/context";
 import { horizonFor, sellByForHorizon, type Horizon } from "../rules/horizon";
+import { entryReason, reasonGate } from "../rules/reason";
 import { calibrationRow } from "./signals";
 import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sectorName, trailStop, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
 import { writeReason } from "./writers";
@@ -292,13 +293,18 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     const sp = stopPctFor(atr, limit, ctx.cfg.stop_atr_mult, ctx.cfg.stop_min_pct, ctx.cfg.stop_max_pct);
     const { stop, target } = bracketPrices(limit, sp, ctx.cfg.take_profit_r);
 
+    // R-17 written reason before any entry: ≥ 80 characters, with the event URL and the verified key quote
+    const keyQuote = (c.read as { key_quote?: string })?.key_quote ?? null;
+    const reasonText = entryReason({ ticker: s.ticker, headline: c.headline, source: c.trustSource, score: s.score, band, sizePct: (qty * limit / acct.equity) * 100, stopPct: sp, sellBy: fmtEt(sb.at), horizon: hp.horizon, url: c.url, quote: keyQuote });
+    const why17 = reasonGate(reasonText, c.url, keyQuote);
+    if (why17) { await fail(s.id, "R-17", `no checkable written reason — ${why17}`); continue; }
     const seq = await nextSeq(id);
     const tid = tradeId(id, seq);
     const clientId = `${clientBase({ bookId: id, seq })}-ENTRY`;
     await db().insert(schema.trades).values({
       id: tid, bookId: id, seq, signalId: s.id, eventId: s.eventId, ticker: s.ticker, company: c.company, sector: c.sector, sectorEtf: c.sectorEtf || "SPY",
       status: "pending_entry", entryClientId: clientId, entrySubmittedAt: new Date(), limitPrice: limit, plannedQty: qty, qty,
-      sizePct: (qty * limit / acct.equity) * 100, band, score: s.score, stopPct: sp, stopPrice: stop, targetPrice: target, sellBy: sb.at, horizon: hp.horizon, horizonBasis: hp.basis,
+      sizePct: (qty * limit / acct.equity) * 100, band, score: s.score, stopPct: sp, stopPrice: stop, targetPrice: target, sellBy: sb.at, horizon: hp.horizon, horizonBasis: hp.basis, reasonText, reasonMode: "template",
       configVersion: ctx.configVersion, newsUrl: c.url, newsHeadline: c.headline, newsQuote: (c.read as { key_quote?: string })?.key_quote ?? null,
       newsPublishedAt: c.publishedAt ? new Date(c.publishedAt) : null, sourceKey: c.trustSource, trustAtEntry: c.trust,
       notes: { cashFloorShrunk: cf.shrunk, riskOffHalved: ctx.riskOff, sizeMath: `floor(${acct.equity.toFixed(2)} × ${sizePct.toFixed(2)}% / ${limit}) = ${sharesFor(acct.equity, sizePct, limit)} sh; cap ${d.entryCapPct}% → ${capQty} sh; cash floor → ${cf.shares} sh; final ${qty}`, linkStatus: link.status, atr },

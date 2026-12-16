@@ -233,3 +233,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   names the preset, lists before → after for every value, and says explicit numbers override presets. A "trade
   more" email signed by Anand is refused like any other loosening request. Tests: tests/presets.test.ts; P-MORE on
   /selftest.
+- 16 Dec, 16:20 IST, **V3 P0-7 written-reason gate (R-17).** `lib/rules/reason.ts`. The reason is now written by
+  code before the order (it used to be written after submission): ticker, headline, source, the verified key
+  quote, the event URL, score, band, size, stop and sell-by. `reasonGate()` requires ≥ 80 characters, an http(s)
+  event URL contained in the text, and the key quote (≥ 12 characters; verified against the source at read time —
+  AI quotes not found in the text are already rejected R-S3, rules-read quotes are sentences of the text) contained
+  in the text; otherwise the signal is rejected R-17 and nothing is sent to the broker. The AI wording may replace
+  the pre-entry reason afterwards only if its numbers are grounded and the result still passes the same gate (the
+  quote and URL are appended as "Evidence"). Tests: tests/reason.test.ts; R-17 on /selftest.
