@@ -1,5 +1,7 @@
 # Anchorline Pilot — autonomous news-driven paper trading
 
+[![ci](https://github.com/aayushtopiwala3-byte/anchorline-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/aayushtopiwala3-byte/anchorline-pilot/actions/workflows/ci.yml)
+
 Anchorline Capital (a family office in Coimbatore managing the savings of 14 families) is piloting an AI system that
 trades US stocks in a **$100,000 Alpaca paper account**, entirely on its own, while India sleeps (US market ≈ 8:00 pm –
 2:30 am IST). It reads public filings and news, opens a position **only because of a specific news event**, follows

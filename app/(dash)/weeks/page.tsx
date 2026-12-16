@@ -17,7 +17,10 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
   const filter = sp.book === "P" || sp.book === "X" ? sp.book : "";
   let all: Week[];
   try { all = await weeks(); } catch (e) { return <ErrorBox what="weekly history" error={e} />; }
-  const list = filter ? all.filter((w) => w.bookId === filter) : all;
+  const byBook = filter ? all.filter((w) => w.bookId === filter) : all;
+  const wk = byBook.some((w) => w.key === sp.week) ? sp.week! : ""; // week selector
+  const list = wk ? byBook.filter((w) => w.key === wk) : byBook;
+  const q = (o: { book?: string; week?: string }) => { const u = new URLSearchParams(); if (o.book) u.set("book", o.book); if (o.week) u.set("week", o.week); const t = u.toString(); return t ? `/weeks?${t}` : "/weeks"; };
   const books = await getBooks();
   const series = await Promise.all(books.map(async (b) => ({ b, s: await equitySeries(b.id) })));
   const line: { t: string; book: number; spy: number | null }[] = [];
@@ -29,13 +32,20 @@ export default async function WeeksPage({ searchParams }: { searchParams: Promis
     <div className="space-y-5">
       <PageHead title="Weekly history" sub="Week 0 = the Practice book (15–18 Dec). Week 1 = the first 5 trading days of the Pilot. Same functions feed this page, the emails and Ask Anchorline. No profit targets are shown anywhere."
         right={<>
-          {[["", "All"], ["P", "Pilot"], ["X", "Practice"]].map(([k, l]) => <Link key={k} href={k ? `/weeks?book=${k}` : "/weeks"} className={`chip px-3 py-1.5 ${filter === k ? "bg-black text-white dark:bg-white dark:text-black" : ""}`}>{l}</Link>)}
+          {[["", "All"], ["P", "Pilot"], ["X", "Practice"]].map(([k, l]) => <Link key={k} href={q({ book: k })} className={`chip px-3 py-1.5 ${filter === k ? "bg-black text-white dark:bg-white dark:text-black" : ""}`}>{l}</Link>)}
           <a href="/api/export/weeks" className="chip px-3 py-1.5">Export CSV</a>
         </>} />
+      {byBook.length > 1 && (
+        <nav aria-label="Week selector" className="flex flex-wrap items-center gap-2 text-[13px]">
+          <span className="text-muted">Week:</span>
+          <Link href={q({ book: filter })} className={`chip px-3 py-1 ${!wk ? "bg-black text-white dark:bg-white dark:text-black" : ""}`}>All weeks</Link>
+          {byBook.map((w) => <Link key={w.key} href={q({ book: filter, week: w.key })} className={`chip px-3 py-1 ${wk === w.key ? "bg-black text-white dark:bg-white dark:text-black" : ""}`}>{w.label}</Link>)}
+        </nav>
+      )}
       {list.length === 0 ? <Empty title="No weeks yet">The calendar for the books could not be loaded yet — it appears after the first scheduler tick.</Empty> : (
         <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
           {list.map((w, i) => {
-            const prev = i > 0 ? list[i - 1] : null;
+            const bi = byBook.indexOf(w); const prev = bi > 0 ? byBook[bi - 1] : null; void i;
             const comparable = !!prev;
             return (
               <section id={w.key} key={w.key} className={`card card-pad ${w.bookId === "X" ? "" : ""}`}>

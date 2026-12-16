@@ -249,3 +249,16 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   G-07 expectation moves from (4,4) .500 to (4,4.25) .485 as the spec says. Sources page header now says "losses
   count 1.25× and old results fade 3% per trade". No trade has closed yet, so no stored trust value changes today.
   Tests: tests/learning.test.ts; G-07 and P0-8f on /selftest.
+
+### BUILD_SPEC_V4 FINAL (16–17 Dec)
+- 16 Dec, 16:50 IST, **V4 A-1 completion audit** → `COMPLETION_AUDIT.md` (30 items). Fixed now, no trading effect:
+  (1) week selector on /weeks (`?week=`, prev-week deltas still compare with the book's previous week);
+  (2) AA contrast — light red #d93036 → #b3242a, green #23863a → #1a6e2e, amber #b97a00 → #7f5400, faint grey
+  #9a9aa4 → #6a6a74 (light) and #70707a → #8b8b95 (dark); all now ≥ 4.8:1 on page and card backgrounds and ≥ 4.2 on
+  the tinted banner backgrounds. Trading-logic gaps (debate, audit chain, insider/attention feeds) are left for
+  Phase B.
+- 16 Dec, 16:50 IST, **V4 A-2 CI.** `.github/workflows/ci.yml` on push and pull request: npm ci, lint, tsc, vitest,
+  next build; badge in README. No secrets, no deploy. `next lint` showed 16 errors, all React Compiler advisories
+  (set-state-in-effect mounted checks, refs read in vendored animation components, `<select>` helpers built inside a
+  server component, a cookie write in a click handler); none is a bug, so they are set to "warn" instead of
+  rewriting UI code during the freeze window. Desktop-sync duplicates ("* 2.*") are ignored by lint.

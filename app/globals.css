@@ -9,15 +9,15 @@
   --border: #e7e7ee;
   --text: #0b0b0f;
   --muted: #62626d;
-  --faint: #9a9aa4;
+  --faint: #6a6a74; /* AA ≥ 4.5 on bg/card */
   --lime: #c6f432;
   --lime-soft: #e4fb9a;
   --lime-ink: #3d5200;
   --violet: #5b3df5;
   --violet-2: #3a1fe0;
-  --red: #d93036;
-  --green: #23863a;
-  --amber: #b97a00;
+  --red: #b3242a;
+  --green: #1a6e2e;
+  --amber: #7f5400;
   --shadow: 0 1px 2px rgba(16, 16, 24, 0.04), 0 8px 24px rgba(16, 16, 24, 0.05);
 }
 .dark {
@@ -27,7 +27,7 @@
   --border: #232326;
   --text: #f5f5f7;
   --muted: #a1a1ab;
-  --faint: #70707a;
+  --faint: #8b8b95;
   --lime-soft: #232b10;
   --lime-ink: #d9f77a;
   --green: #4cc76a;
