@@ -496,7 +496,8 @@ async function finalizeClose(id: BookId, t: Trade, snaps: Record<string, { price
   const fq = sells.reduce((s, o) => s + Number(o.filled_qty), 0);
   const exitPrice = fq ? sells.reduce((s, o) => s + Number(o.filled_qty) * Number(o.filled_avg_price), 0) / fq : (snaps[t.ticker]?.price ?? t.entryPrice!);
   const lastFill = sells.map((o) => o.filled_at).filter(Boolean).sort().pop();
-  const final = sells.sort((a, b) => String(a.filled_at).localeCompare(String(b.filled_at))).pop();
+  // copy before sorting: sort() + pop() on `sells` itself emptied it, so a single-fill exit recorded P&L $0 (16 Dec, P-T002)
+  const final = [...sells].sort((a, b) => String(a.filled_at).localeCompare(String(b.filled_at))).pop();
   let rule = "R-X5";
   if (final) {
     const m = final.client_order_id?.match(/-EXIT-([A-Z]+)/);

@@ -381,3 +381,9 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   it. Each book now reads candidates and traded signals and decides from its own book result. PRACTICE's 5 R-09 stamps
   (re-made by the old code just before 9:35) cleared. PILOT entered IRDM, QBTS, KRYS, HRMY, GRAL at 9:35:43 ET (half
   size, ~4% each).
+- 16 Dec, 20:51 IST, **FIX (real breakage): closed trades recorded P&L $0.** In finalizeClose, `sells.sort(...).pop()`
+  sorted the fills array in place and removed its last element before P&L was summed, so a trade closed by a single
+  fill stored pnl_usd 0 (the % and exit price were right). Found on P-T002 QBTS (PILOT's first completed trade, broker
+  stop at $8.61 vs entry $9.05). Now sorts a copy. P-T002 corrected from Alpaca's fills: 439 × (8.61 − 9.05) =
+  −$193.16. No other closed trade had $0. Also: GRAL (both books) and HRMY (PRACTICE) entries were cancelled unfilled
+  at the entry limit's time-out — normal.
