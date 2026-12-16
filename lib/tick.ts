@@ -15,6 +15,7 @@ import { updateAnandPick } from "./shadow";
 import { pollInbox } from "./inbox/imap";
 import { processInbox } from "./inbox/process";
 import { sendDueReports } from "./report";
+import { sealAndVerify } from "./audit-chain";
 import { sendMail, footerHtml, footerText } from "./mail/send";
 import { env } from "./env";
 import { missingEnv } from "./env";
@@ -119,6 +120,7 @@ export async function runTick(src: string, opts: { books?: string[] } = {}) {
     }
     if (fl.reports_enabled) await step("reports", () => sendDueReports(), { budget: 50 });
     await step("alerts", () => sendAlerts(), { budget: 54 });
+    await step("audit_chain", () => sealAndVerify(), { budget: 56 }); // V4 B-3: never blocks — a failed step is only logged
     await step("family_letter", () => every("family_letter", 60, () => sendFamilyLetterSample(cal)), { budget: 55 });
   } catch (e) {
     results.push({ step: "fatal", status: "error", ms: 0, error: (e as Error).message });

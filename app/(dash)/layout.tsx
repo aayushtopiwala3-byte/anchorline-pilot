@@ -79,6 +79,7 @@ export default async function DashLayout({ children }: { children: ReactNode }) 
           <span>Model {MODEL_ID}</span>
           <span>Sender {senderAddress() || env("GMAIL_ADDRESS") || "not configured"}</span>
           <span>Not investment advice.</span>
+          <a href="/audit" className="underline-offset-2 hover:underline">Audit trail</a>
         </footer>
       </div>
       <MobileNav familyHref={familyHref} />

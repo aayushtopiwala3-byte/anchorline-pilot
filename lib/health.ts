@@ -79,6 +79,12 @@ export async function healthSnapshot() {
     const pendingIn = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(and(eq(schema.emailsIn.status, "retry")));
     items.push({ name: "Email", ok: failedOut === 0 && Number(pendingIn[0]?.c ?? 0) === 0, detail: `in ${inn[0]?.c ?? 0} · out sent ${out.find((o) => o.status === "sent")?.c ?? 0} · failed ${failedOut} · retrying ${pendingIn[0]?.c ?? 0} · ${personalNote(Number(pers[0]?.c ?? 0))}`, severity: "amber" });
   } catch { /* ignore */ }
+  try {
+    // V4 B-3: tamper-evident audit chain (verified every tick, last 500 rows)
+    const ac = (await kvGet<{ ok: boolean; n: number; total: number; unsealed: number; firstBadId: number | null; lastAt: string | null; checkedAt: string }>("audit_chain"))?.value;
+    items.push({ name: "Audit chain", ok: !ac || ac.ok, severity: "red",
+      detail: !ac ? "not verified yet" : ac.ok ? `Audit chain verified ✓ (${ac.total - ac.unsealed} entries${ac.lastAt ? `, last at ${fmtIst(new Date(ac.lastAt))}` : ""}; ${ac.unsealed} waiting to be sealed next tick)` : `BROKEN at row #${ac.firstBadId} — a sealed audit row was changed after it was written` });
+  } catch { /* ignore */ }
 
   const red = items.filter((i) => !i.ok && i.severity !== "amber");
   return { ok: red.length === 0, items, red: red.map((r) => `${r.name}: ${r.detail}`), lastTickAt };

@@ -449,6 +449,9 @@ export const auditLog = pgTable("audit_log", {
   action: text("action"),
   detail: jsonb("detail"),
   at: ts("at").defaultNow(),
+  // V4 B-3 tamper-evident chain (sealed by the tick)
+  prevHash: text("prev_hash"),
+  entryHash: text("entry_hash"),
 });
 
 export const sourceHealth = pgTable("source_health", {

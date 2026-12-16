@@ -282,7 +282,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   second opinion are there to catch. Results are only in the `sim` schema and on /simulation ("Simulation — not real
   trades, not the graded account"); never in live views, weekly history, readiness or reports. The script refreshes
   the shared company-profile and calendar caches (same values the live system fetches).
-- 16 Dec, 17:20 IST, **V4 B-2 bull/bear debate (flag `debate_enabled`).** Every signal at or above the half band (and
+- 16 Dec, 17:13 IST, **V4 B-2 bull/bear debate (flag `debate_enabled`).** Every signal at or above the half band (and
   not from a red-flagged source) gets two strict-JSON Gemini calls: bull {thesis ≤ 60 words, catalyst_path, quote} and
   bear {thesis, red_flags enum, invalidation_trigger, quote}. Each quote must be found in the source text or that side
   shows "no evidence" and is ignored. Rule R-DB (`lib/rules/debate.ts`): any verified bear flag takes full → half; only
@@ -291,3 +291,12 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   downgrade; a failed bear call also means no downgrade. Both cards show side by side in the Why panel, labelled AI.
   Tests: `tests/debate.test.ts` (rule cases + mocked AI: verified dilution quote blocks, unverified quote ignored).
   Live check on 3 recent signals (IRDM ×2, GRAL): both quotes verified, bear "none", ~$0.002–0.005 per debate.
+- 16 Dec, 17:18 IST, **V4 B-3 tamper-evident audit chain.** audit_log gains prev_hash and entry_hash; entry_hash =
+  SHA-256(prev_hash + canonical JSON of {id, actor, action, detail, at}) with keys sorted. Writes stay exactly as
+  before (an audit write can never block a trade or exit); each tick's new "audit_chain" step seals unsealed rows in id
+  order (under the tick's lease lock, so the chain can't fork) and verifies the last 500 rows; a failing step is only
+  logged. Back-fill: all 118 existing rows sealed from genesis and the full chain verified. Health shows "Audit chain
+  verified ✓ (N entries, last at …)" or a red break with the first bad row id; /api/audit/verify recomputes the full
+  chain; footer link "Audit trail" (/audit: actor, action, time, hash — details stay server-side). Rows written
+  between ticks show "sealing…" for up to a minute. Note: a later privacy scrub of a sealed row would (correctly)
+  show as a break at that row. Test: `tests/audit-chain.test.ts` (edit one row's detail → breaks at that row).
