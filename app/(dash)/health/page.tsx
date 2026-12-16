@@ -1,5 +1,6 @@
 import { asc, eq, inArray } from "drizzle-orm";
-import { healthSnapshot } from "@/lib/health";
+import { healthSnapshot, pilotReadiness } from "@/lib/health";
+import { getBooks } from "@/lib/store";
 import { lastTicks, pipelineCounts } from "@/lib/metrics";
 import { db, schema } from "@/lib/db/client";
 import { PageHead, Card, Chip, Stat, ErrorBox } from "@/components/ui";
@@ -14,6 +15,8 @@ export default async function HealthPage() {
   const ids = ticks.map((t) => t.id);
   const steps = ids.length ? await db().select().from(schema.tickSteps).where(inArray(schema.tickSteps.tickId, ids.slice(0, 3))).orderBy(asc(schema.tickSteps.id)) : [];
   const last = ticks[0];
+  const pb = (await getBooks()).find((b) => b.id === "P");
+  const pr = pilotReadiness(h.items, pb?.startDate ?? null);
   return (
     <div className="space-y-5">
       <PageHead title="Health" sub="Real checks, not a status light: freshness of every feed, scheduler gaps, account settings, reconciliation, AI and email. Anything red shows a banner on every page." right={<Chip tone={h.ok ? "good" : "bad"} className="px-3 py-1.5">{h.ok ? "All critical checks pass" : `${h.red.length} critical issue(s)`}</Chip>} />
@@ -24,6 +27,13 @@ export default async function HealthPage() {
         <Stat label="Candidates" value={counts.candidates} />
         <Stat label="Best score" value={counts.best.toFixed(0)} />
       </div>
+      <Card title="Pilot readiness" sub="Everything the PILOT book needs before its first session — taken from the checks below" action={<Chip tone={pr.ready ? "good" : "bad"}>{pr.ready ? "Ready" : "Not ready"}</Chip>}>
+        <ul className="grid gap-1.5 md:grid-cols-2">
+          {pr.rows.map((r) => (
+            <li key={r.label} className="flex items-start gap-2 text-[13px]"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${r.ok ? "bg-good" : "bg-bad"}`} /><div className="min-w-0"><b className="font-medium">{r.label}</b> <span className="break-words text-[12px] text-muted">· {r.detail}</span></div></li>
+          ))}
+        </ul>
+      </Card>
       <Card title="Checks">
         <ul className="divide-y divide-line">
           {h.items.map((i) => (

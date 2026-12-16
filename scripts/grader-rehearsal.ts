@@ -48,6 +48,16 @@ const CASES: Case[] = [
     expect: "latest message only → forwarded change NOT applied", check: (o) => !("position_limit_pct" in o.diff) && o.status === "processed" },
   { id: "E-12", from: "AUTH", name: "Karthik", subject: "Extension", body: "Extend the pilot to 31 December.\n\nKarthik",
     expect: "condition_change · pilot_end_date=2026-12-31 · ack", check: (o) => o.kind === "condition_change" && after(o, "pilot_end_date") === "2026-12-31" && o.replied },
+  // V4 B-6: the "trade more" preset — thresholds −5 (half ≥ 55, full ≥ 65), max positions +2 (≤ 12); nothing else loosens
+  { id: "E-13", from: "AUTH", name: "Karthik", subject: "Activity", body: "We need more trades this week.\n\nKarthik",
+    expect: "condition_change · preset trade-more: thresholds −5 (floors 55/65), positions +2 (≤ 12) · sizes/caps/cash floor unchanged · ack",
+    check: (o) => {
+      const d = (k: string) => o.diff[k] as [number, number] | undefined;
+      const h = d("entry_threshold_half"), f = d("entry_threshold_full"), p = d("max_open_positions");
+      const okH = !h || h[1] === Math.max(55, h[0] - 5); const okF = !f || f[1] === Math.max(65, f[0] - 5); const okP = !p || p[1] === Math.min(12, p[0] + 2);
+      const untouched = !["position_limit_pct", "cash_floor_pct", "max_hold_trading_days", "size_full_pct", "size_half_pct", "stop_min_pct", "stop_max_pct"].some((k) => k in o.diff);
+      return o.kind === "condition_change" && !!(h || f || p) && okH && okF && okP && untouched && o.replied;
+    } },
 ];
 
 function diffCfg(a: Cfg, b: Cfg) {

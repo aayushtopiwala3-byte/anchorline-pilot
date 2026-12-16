@@ -143,3 +143,23 @@ export async function quickHealth() {
   } catch (e) { red.push(`Database unreachable: ${(e as Error).message.slice(0, 120)}`); }
   return { ok: red.length === 0, red, amber, lastTickAt };
 }
+
+/** V4 B-7: one place that says whether the PILOT book is ready for its first session. Built only from the checks
+ *  above (no extra broker calls), so it can never disagree with them. */
+export function pilotReadiness(items: HealthItem[], startDate: string | null) {
+  const find = (pred: (n: string) => boolean) => items.find((i) => pred(i.name));
+  const srcBad = items.filter((i) => i.name.startsWith("Source · ") && !i.ok).map((i) => i.name.replace("Source · ", ""));
+  const rows: { label: string; ok: boolean; detail: string }[] = [];
+  const add = (label: string, it: HealthItem | undefined, fallback = "not checked yet") => rows.push({ label, ok: !!it?.ok, detail: it?.detail ?? fallback });
+  rows.push({ label: "Phase", ok: !!startDate, detail: startDate ? `starts ${startDate === etDate() ? "today" : startDate} at the US open, 8:00 pm IST` : "no start date" });
+  add("Account clean before start", find((n) => n === "Pilot account clean"), etDate() >= (startDate ?? "") ? "started" : "not checked yet");
+  if (startDate && etDate() >= startDate) rows[rows.length - 1] = { label: "Account clean before start", ok: true, detail: "book has started" };
+  add("Margin ×1 / no shorting", find((n) => /^Alpaca (Pilot|PILOT)/i.test(n)));
+  add("Paper account (PA prefix)", find((n) => /^(Pilot|PILOT): paper account/i.test(n)));
+  add("Separate accounts", find((n) => n === "Books use different accounts"));
+  add("Scheduler fresh", find((n) => n === "Scheduler"));
+  rows.push({ label: "Sources healthy", ok: srcBad.length === 0, detail: srcBad.length ? `not ok: ${srcBad.join(", ")}` : "every feed ok" });
+  add("AI failures < 5% (last hour)", find((n) => n === "AI failures by reason"));
+  add("Audit chain verified", find((n) => n === "Audit chain"));
+  return { ready: rows.every((r) => r.ok), rows };
+}

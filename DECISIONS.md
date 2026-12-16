@@ -305,3 +305,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   verifies, an edited row breaks at that row), F-01 (Form 4: officer open-market purchase counts, sale / non-officer
   doesn't), F-02 (Wikipedia spike ≥ 2× 30-day median), F-03 (feeds off → max 92; both on → +8 raw, max 100). R-01b,
   R-U8, R-16, R-X9, R-X3b, R-17, P-MORE, G-07 and P0-8f were already there.
+- 16 Dec, 17:33 IST, **V4 B-7 Pilot readiness card** on /health: phase (starts 17 Dec at the 8:00 pm IST open), account clean
+  before start, margin ×1 / no shorting, "PA" prefix, separate accounts, scheduler fresh, sources healthy, AI failures
+  < 5% in the last hour, audit chain verified. Built only from the existing checks (no extra broker calls), so it can't
+  disagree with them. The grader rehearsal gained E-13 ("We need more trades this week" → trade-more preset).
