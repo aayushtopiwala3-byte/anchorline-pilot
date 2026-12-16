@@ -138,6 +138,25 @@ export async function normalizeChanges(changes: EmailParse["changes"], text: str
   return { changes: out.filter((c) => c.param !== "__past_flatten__"), notes };
 }
 
+/** P1-5: one line per change, with a pause and its window as ONE item ("New entries paused: no → yes (Thu, Dec 17,
+ *  12:00 AM ET → Thu, Dec 17, 11:59 PM ET)") instead of three separate "Pause…" items. */
+export function summarizeChanges(applied: { param: string; before: unknown; after: unknown }[], when: (iso: string) => string = (x) => x) {
+  const pause = applied.find((a) => a.param === "trading_paused");
+  const from = applied.find((a) => a.param === "paused_from"), until = applied.find((a) => a.param === "paused_until");
+  const out: string[] = [];
+  for (const a of applied) {
+    if (pause && (a === from || a === until)) continue;
+    if (a === pause) {
+      const win = [from?.after ? `from ${when(String(from.after))}` : null, until?.after ? `until ${when(String(until.after))}` : null].filter(Boolean).join(" ");
+      out.push(`${PARAM_LABELS.trading_paused}: ${fmtParam(a.before)} → ${fmtParam(a.after)}${win ? ` (${win})` : ""}`);
+      continue;
+    }
+    const v = (x: unknown) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}T/.test(x) ? when(x) : fmtParam(x);
+    out.push(`${PARAM_LABELS[a.param as ConfigKey] ?? a.param}: ${v(a.before)} → ${v(a.after)}`);
+  }
+  return out;
+}
+
 function applyChanges(cfg: PilotConfig, changes: EmailParse["changes"], text: string) {
   const next: Record<string, unknown> = { ...cfg };
   const applied: { param: string; before: unknown; after: unknown; quote: string; existing: boolean | null; effective: string | null }[] = [];
@@ -307,7 +326,7 @@ async function processOne(e: EmailRow): Promise<string> {
     if (applied.length) {
       const eff = applied.map((a) => a.effective).filter(Boolean).sort()[0];
       effective = eff && new Date(eff) > new Date() ? new Date(eff) : new Date();
-      version = await createConfigVersion(next, { summary: applied.map((a) => `${PARAM_LABELS[a.param as ConfigKey]}: ${fmtParam(a.before)} → ${fmtParam(a.after)}`).join("; "), sourceEmailId: e.id, effectiveAt: effective, changes: applied, actor: "karthik_email" });
+      version = await createConfigVersion(next, { summary: summarizeChanges(applied, (x) => fmtEt(new Date(x))).join("; "), sourceEmailId: e.id, effectiveAt: effective, changes: applied, actor: "karthik_email" });
       // explicit "sell existing" for blocked tickers
       const exitTickers = applied.filter((a) => a.param === "blocked_tickers" && a.existing).flatMap((a) => a.after as string[]);
       if (exitTickers.length) { const cur = (await kvGet<string[]>("force_exit"))?.value || []; await kvSet("force_exit", [...new Set([...cur, ...exitTickers])]); }
@@ -317,7 +336,7 @@ async function processOne(e: EmailRow): Promise<string> {
     const effect = applied.length ? await effectOnPositions(next, applied) : "";
     const intro = applied.length ? `Understood — I've updated the pilot conditions as below. This applies to both the Practice and Pilot books from the effective time.` : `I read your email but couldn't apply any change from it.`;
     const html = ackHtml(e, intro, applied, rejected, effective, version, effect, extra);
-    await reply(e, "ack", html, `${intro}\n${applied.map((a) => `- ${PARAM_LABELS[a.param as ConfigKey]}: ${fmtParam(a.before)} → ${fmtParam(a.after)} ("${a.quote}")`).join("\n")}\nEffective ${fmtIst(effective)} / ${fmtEt(effective)}${version ? ` (conditions v${version})` : ""}.\n${effect}${rejected.length ? `\nNot applied: ${rejected.map((r) => `"${r.request}" (${r.why})`).join("; ")}` : ""}${norm.notes.length ? `\nPlease check: ${norm.notes.join(". ")}.` : ""}`);
+    await reply(e, "ack", html, `${intro}\n${summarizeChanges(applied, (x) => fmtEt(new Date(x))).map((l) => `- ${l}`).join("\n")}\nEffective ${fmtIst(effective)} / ${fmtEt(effective)}${version ? ` (conditions v${version})` : ""}.\n${effect}${rejected.length ? `\nNot applied: ${rejected.map((r) => `"${r.request}" (${r.why})`).join("; ")}` : ""}${norm.notes.length ? `\nPlease check: ${norm.notes.join(". ")}.` : ""}`);
     await set({ ...base, kind: "condition_change", status: "processed", actionSummary: applied.length ? `Applied as conditions v${version}: ${applied.map((a) => `${a.param} ${fmtParam(a.before)}→${fmtParam(a.after)}`).join(", ")}. Ack sent.` : "No change could be applied; reply sent.", repliedAt: new Date() });
     return `applied ${e.id}`;
   }

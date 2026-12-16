@@ -162,3 +162,10 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   single overnight failure doesn't raise it. Top cause fixed: the email interpreter rejected answers that omitted an
   optional field (`signer_name`, `effective_from`, `value`, …); omitted optional fields now default to null / [] /
   false, and a genuinely invalid answer is still rejected.
+- 16 Dec, 16:05 IST, **P1-4 readiness.** "Beat the S&P 500" needs at least one completed trade; until then it shows
+  "— (no trades yet)" (neither pass nor fail mark). Before, a flat cash book on a falling index counted as a pass.
+- 16 Dec, 16:05 IST, **P1-5 text.** The home conditions badge cut the summary at 60 characters mid-bracket; it now
+  cuts at a word and drops an unclosed bracket. A pause and its window are summarised as one item ("New entries
+  paused: no → yes (from … until …)") in the version summary and the plain-text acknowledgement, not three "Pause…"
+  items. The rehearsal archive is sorted by version number. Health's scheduler line reads "github (backup — GitHub may
+  delay scheduled runs)".

@@ -7,7 +7,7 @@ import { Card, Chip, TrustBar, TickerMark, ErrorBox, A, Empty } from "@/componen
 import { AskPanel } from "@/components/AskPanel";
 import { Donut, WeekBars } from "@/components/charts";
 import { AnimatedNumber, Title, Spot } from "@/components/motion";
-import { usd, usdSigned, pct, pctSigned, inr, countdown } from "@/lib/fmt";
+import { usd, usdSigned, pct, pctSigned, inr, countdown, shortText } from "@/lib/fmt";
 import { fmtIst, fmtShortDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -178,7 +178,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <Chip tone={s.tradesWithoutLink ? "bad" : "good"}>links working {s.tradesWithoutLink ? "✗" : "✓"}</Chip>
           {ready && <Link href="/owner"><Chip tone={ready.verdict === "PASS" ? "good" : "warn"}>readiness: {ready.verdict}</Chip></Link>}
           {cfgChange ? (
-            <Link href="/conditions" className="ml-auto"><Chip tone="violet"><Mail size={12} /> conditions v{cfgChange.version}: {(cfgChange.summary ?? "").slice(0, 60)} · ack {cfgChange.ackStatus}</Chip></Link>
+            <Link href="/conditions" className="ml-auto"><Chip tone="violet"><Mail size={12} /> conditions v{cfgChange.version}: {shortText(cfgChange.summary ?? "", 60)} · ack {cfgChange.ackStatus}</Chip></Link>
           ) : <span className="ml-auto text-muted">Conditions v1 (defaults) — change only by Karthik&apos;s email</span>}
         </div>
       </Card>

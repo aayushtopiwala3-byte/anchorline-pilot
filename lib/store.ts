@@ -142,5 +142,5 @@ export async function archiveRehearsalVersions(label: string, afterVersion = 1) 
 }
 
 export async function archivedConfigVersions() {
-  return db().select().from(schema.configArchive).orderBy(desc(schema.configArchive.archivedAt), desc(schema.configArchive.originalVersion));
+  return db().select().from(schema.configArchive).orderBy(desc(schema.configArchive.originalVersion), desc(schema.configArchive.id));
 }

@@ -72,3 +72,18 @@ describe("P0-4 date parsing", () => {
     expect(tradingDayOnOrAfter("2026-12-26", CAL)).toBe("2026-12-28");
   });
 });
+
+import { summarizeChanges } from "@/lib/inbox/process";
+import { shortText } from "@/lib/fmt";
+describe("P1-5 text", () => {
+  it("a pause and its window are one line, not three", () => {
+    const l = summarizeChanges([{ param: "trading_paused", before: false, after: true }, { param: "paused_until", before: null, after: "2026-12-18T04:59:00Z" }, { param: "paused_from", before: null, after: "2026-12-17T05:00:00Z" }], (x) => x.slice(0, 10));
+    expect(l).toHaveLength(1);
+    expect(l[0]).toBe("New entries paused: no → yes (from 2026-12-17 until 2026-12-18)");
+  });
+  it("badge text never leaves a parenthesis open", () => {
+    const t = shortText("Calibration (16 Dec): event-type weights from a 90-day rules-only replay (guidance_raise 0.9→0.98, buyback 0.5→0.89)", 60);
+    expect((t.match(/\(/g) ?? []).length).toBe((t.match(/\)/g) ?? []).length);
+    expect(t.endsWith("…")).toBe(true);
+  });
+});

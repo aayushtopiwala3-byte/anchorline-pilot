@@ -24,7 +24,7 @@ export async function healthSnapshot() {
     let marketDay = false;
     try { marketDay = isTradingDay(await getCalendar(), etDate()); } catch { /* ignore */ }
     const stale = minutesAgo(lastTickAt) > (marketDay ? 10 : 30);
-    items.push({ name: "Scheduler", ok: !stale && !!lastTickAt, detail: lastTickAt ? `last tick ${Math.round(minutesAgo(lastTickAt))} min ago · ${Object.entries(bySrc).map(([k, v]) => `${k}: ${Math.round(minutesAgo(v))}m`).join(" · ")}` : "no ticks yet — set up cron-job.org (README)", severity: "red" });
+    items.push({ name: "Scheduler", ok: !stale && !!lastTickAt, detail: lastTickAt ? `last tick ${Math.round(minutesAgo(lastTickAt))} min ago · ${Object.entries(bySrc).map(([k, v]) => `${k === "github" ? "github (backup — GitHub may delay scheduled runs)" : k}: ${Math.round(minutesAgo(v))}m`).join(" · ")}` : "no ticks yet — set up cron-job.org (README)", severity: "red" });
     const lastErr = ticks.find((t) => t.status === "error");
     items.push({ name: "Last tick status", ok: ticks[0]?.status !== "error", detail: `${ticks[0]?.status ?? "—"}${lastErr ? ` · last error tick #${lastErr.id} ${Math.round(minutesAgo(lastErr.startedAt))} min ago` : ""}`, severity: "amber" });
   } catch (e) { items.push({ name: "Database", ok: false, detail: (e as Error).message, severity: "red" }); bySrc = {}; }

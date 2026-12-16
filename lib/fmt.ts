@@ -26,3 +26,14 @@ export function csvEscape(v: unknown) {
   const s = v === null || v === undefined ? "" : String(v);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
+
+/** P1-5: shorten text for a badge without leaving a bracket open: cut at a word boundary, then drop any trailing
+ *  unmatched "(" segment and add an ellipsis. */
+export function shortText(s: string, n = 60) {
+  if (s.length <= n) return s;
+  let t = s.slice(0, n).replace(/\s+\S*$/, "");
+  let depth = 0, lastOpen = -1;
+  for (let i = 0; i < t.length; i++) { if (t[i] === "(") { if (depth === 0) lastOpen = i; depth++; } else if (t[i] === ")" && depth > 0) depth--; }
+  if (depth > 0 && lastOpen >= 0) t = t.slice(0, lastOpen);
+  return `${t.replace(/[\s:;,·—-]+$/, "")}…`;
+}
