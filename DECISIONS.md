@@ -313,3 +313,5 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   `supporting_quote` or `invalidation_trigger` = null when there was no red flag (AI failures 4.9%, just under the
   5% banner). Empty fields are now read as blank (an empty quote is never "verified", so it can't downgrade anything).
   Test added. `scripts/first-hour-review.ts` prepared for tonight's review (read-only).
+- 16 Dec, 17:38 IST, **V4 C-2 fix.** The Inbox "Sent" table listed the 22 replies to rehearsal emails (sent to
+  PRACTICE_REPORT_TO on 15 Dec) outside the rehearsal toggle. They now show only with "Show rehearsal".

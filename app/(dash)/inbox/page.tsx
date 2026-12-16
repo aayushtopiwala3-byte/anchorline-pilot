@@ -20,8 +20,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     personal = Number((await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(eq(schema.emailsIn.status, PERSONAL_STATUS)))[0]?.c ?? 0);
     outs = rows.length ? await db().select().from(schema.emailsOut).where(inArray(schema.emailsOut.relatedKey, rows.map((r) => `reply:${r.messageId}`))) : [];
   } catch (e) { return <ErrorBox what="the inbox" error={e} />; }
-  const sent = await db().select().from(schema.emailsOut).orderBy(desc(schema.emailsOut.sentAt)).limit(40);
   const showReh = sp.rehearsal === "1";
+  // V4 C-2: replies to rehearsal emails belong to the rehearsal archive, not the live list
+  const rehKeys = new Set(rows.filter((r) => r.rehearsal).map((r) => `reply:${r.messageId}`));
+  const sent = (await db().select().from(schema.emailsOut).orderBy(desc(schema.emailsOut.sentAt)).limit(120))
+    .filter((s) => showReh || !(rehKeys.has(s.relatedKey ?? "") || /^Re: \[REHEARSAL\]/.test(s.subject ?? ""))).slice(0, 40);
   const list = rows.filter((r) => (showReh || !r.rehearsal) && (!kind || r.kind === kind) && (!auth || String(!!r.authorised) === auth) && (!q || `${r.fromAddr} ${r.subject} ${r.latestText}`.toLowerCase().includes(q)));
   const kinds = [...new Set(rows.map((r) => r.kind).filter(Boolean) as string[])];
   return (
