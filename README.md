@@ -55,6 +55,12 @@ GitHub Actions (5 min, backup) ─┴─► POST /api/tick  (Bearer CRON_SECRET;
  11 reports  daily report per book at 7:15 pm IST (before the 8 pm IST open), quiet days included
 ```
 
+## Release
+
+**Frozen at {T} IST, 16 Dec 2026 — tag `v1.0-pilot`, commit `{H}`.** After the freeze, only real breakages are fixed,
+each logged in DECISIONS.md with its time. The PILOT book runs on this release from the 16 Dec US open (8:00 pm IST)
+to the 18 Dec close; the scheduler, reports and inbox keep running unattended.
+
 ## Components Map
 
 Regenerated 16 Dec from the code (`lib/`, `app/`, `scripts/`). PNG: [docs/components-map.png](docs/components-map.png).
