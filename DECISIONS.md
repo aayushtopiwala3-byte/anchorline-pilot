@@ -136,3 +136,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   (24 Dec → 12:45 ET); a named single day pauses exactly 00:00–23:59 ET. The model's date is only a fallback (still
   year-corrected; a past close-out is still refused). Three tests added (wrong weekday from the model, explicit date
   without a year, weekend roll + half-day) plus golden D-01…D-03 so /selftest shows them live.
+- 16 Dec, 15:20 IST, **P0-5 score out of what's available.** Insider buying (+5) and the attention spike (+3) have no
+  live feed yet, so the reachable maximum is 92. While a feed's flag (`insider_feed_enabled`, `attention_feed_enabled`,
+  both off by default) is off, score = raw / max_available × 100; the Why panel shows "Raw x of 92 → y · scored out of
+  92 (insider and attention feeds off), rescaled". Switching a feed on removes its points from the rescale. Bands,
+  thresholds (60/70) and the near-miss band are unchanged and apply to the rescaled score. Golden G-05/G-06 now check
+  raw (77.25 / 60.25, the brief's arithmetic) and rescaled (83.97 / 65.49; bands unchanged); new tests: raw 55.2 of 92
+  → 60.0, feed-on counts normally. Replay of the last 24 h (306 scored): 7 signals clear the bar on 5 tickers (GRAL,
+  IRDM, FULT, MRVL, NDSN) vs 2 under v1 and 3 under v2 before P0-5; 0 at full size (risk-off caps at half).

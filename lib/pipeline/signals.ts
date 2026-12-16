@@ -281,6 +281,7 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       trust, eventWeight, materiality: read.materiality, hasTierA: corr.hasTierA, independentPublishers: corr.independentPublishers,
       insiderBuy: false, movePct, relVol, attentionSpike: false, ageMinutes: ageMin, sincePrevClose: prevCloseAt ? new Date(ev.earliestAt) > prevCloseAt : false,
       isRumour: read.is_rumour, riskOff, earningsContradiction: contradiction,
+      feeds: { insider: !!ctx.flags.insider_feed_enabled, attention: !!ctx.flags.attention_feed_enabled },
     });
     if (surpriseNote) parts.notes.push(surpriseNote);
     let band: Band = bandFor(parts.total, ctx.cfg.entry_threshold_full, ctx.cfg.entry_threshold_half);

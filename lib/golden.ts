@@ -1,7 +1,7 @@
 // Golden set (§11). Pure checks — no network, no DB. Run by Vitest (tests/golden.test.ts) and live on /selftest.
 import { sharesFor, applyCashFloor } from "./rules/size";
 import { sellByFor, tradingDaysBetween, type CalDay } from "./calendar";
-import { scoreSignal, bandFor } from "./rules/score";
+import { scoreSignal, bandFor, maxAvailable, rescale } from "./rules/score";
 import { updateBeta, outcomeScore, statusFor, noiseWeight } from "./learning/trust";
 import { rulesRead, quoteFound, INJECTION_RE } from "./rules/read";
 import { derived, defaultConfig, ConfigSchema } from "./config/schema";
@@ -54,8 +54,10 @@ export function runGolden(): GoldenResult[] {
   // G-05/G-06 score
   const base = { trust: 0.67, eventWeight: 0.8, materiality: 4, hasTierA: true, independentPublishers: 2, insiderBuy: false, movePct: 3, relVol: 2.5, attentionSpike: false, ageMinutes: 20, sincePrevClose: true, isRumour: false, riskOff: false, earningsContradiction: false };
   const g5 = scoreSignal(base), g6 = scoreSignal({ ...base, movePct: 15 });
-  r.push(check("G-05", "Score 77.25 → full band", [77.25, "full"], [g5.total, bandFor(g5.total, 70, 60)]));
-  r.push(check("G-06", "Move +15% → 60.25 → half band", [60.25, "half"], [g6.total, bandFor(g6.total, 70, 60)]));
+  r.push(check("G-05", "Score 77.25 raw → 83.97 out of 92 (insider/attention feeds off) → full band", [77.25, 83.97, "full"], [g5.raw, g5.total, bandFor(g5.total, 70, 60)]));
+  r.push(check("G-06", "Move +15% → 60.25 raw → 65.49 rescaled → half band", [60.25, 65.49, "half"], [g6.raw, g6.total, bandFor(g6.total, 70, 60)]));
+  r.push(check("G-05f", "All feeds on: 77.25 counts as 77.25 (no rescale)", [77.25, false], [scoreSignal({ ...base, feeds: { insider: true, attention: true } }).total, scoreSignal({ ...base, feeds: { insider: true, attention: true } }).rescaled]));
+  r.push(check("P0-5", "Raw 55.2 of 92 → 60.0 (half band)", [92, 60, "half"], [maxAvailable({ insider: false, attention: false }), rescale(55.2, 92), bandFor(rescale(55.2, 92), 70, 60)]));
   // G-07 trust
   const up = updateBeta(4, 3, outcomeScore(4), noiseWeight(4)), dn = updateBeta(4, 3, outcomeScore(-6), noiseWeight(-6));
   r.push(check("G-07", "Tier B (4,3): +4% → (5,3) .625; −6% → (4,4) .500", [5, 3, 0.625, 4, 4, 0.5], [up.a, up.b, +(up.a / (up.a + up.b)).toFixed(3), dn.a, dn.b, +(dn.a / (dn.a + dn.b)).toFixed(3)]));

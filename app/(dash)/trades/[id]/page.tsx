@@ -19,7 +19,7 @@ const GATES: [string, string][] = [
   ["R-U5", "No same-ticker trade in 24 h"], ["R-U6", "Sector/ticker allowed by conditions"],
 ];
 
-type Parts = { trust: number; event: number; corroboration: number; confirmation: number; freshness: number; penalties: number; total: number; notes: string[] };
+type Parts = { trust: number; event: number; corroboration: number; confirmation: number; freshness: number; penalties: number; total: number; raw?: number; maxAvailable?: number; rescaled?: boolean; notes: string[] };
 
 export default async function TradePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -111,7 +111,8 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
                   {maxes[i] > 0 && <div className="mt-1 h-1.5 rounded-full bg-line"><div className="h-full rounded-full bg-violet" style={{ width: `${(v / maxes[i]) * 100}%` }} /></div>}
                 </div>
               ))}
-              {parts.notes.length > 0 && <ul className="mt-2 list-disc pl-4 text-[12px] text-muted">{parts.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+              {parts.rescaled && <div className="rounded-lg bg-card2 px-2.5 py-1.5 text-[12px]">Raw {parts.raw?.toFixed(1)} of {parts.maxAvailable} → <b>{parts.total.toFixed(1)}</b> · {(parts.notes.find((n) => n.startsWith("scored out of"))) ?? `scored out of ${parts.maxAvailable}, rescaled`}</div>}
+              {parts.notes.filter((n) => !n.startsWith("scored out of")).length > 0 && <ul className="mt-2 list-disc pl-4 text-[12px] text-muted">{parts.notes.filter((n) => !n.startsWith("scored out of")).map((n) => <li key={n}>{n}</li>)}</ul>}
               {!!ctx.downgrades?.length && <div className="text-[12px] text-warn">Downgraded to half size: {ctx.downgrades.join("; ")}</div>}
               <div className="text-[12px] text-muted">Read by: {String(ctx.readMode ?? "—")}{read.materiality ? ` · materiality ${String(read.materiality)}/5` : ""}{read.confidence ? ` · confidence ${String(read.confidence)}` : ""}</div>
             </div>

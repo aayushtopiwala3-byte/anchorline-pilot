@@ -5,7 +5,7 @@
 // position limit, sector caps, max positions, link check) still apply at order time, so this is an upper bound.
 import { and, gte, sql } from "drizzle-orm";
 import { db, schema } from "./db/client";
-import { currentConfig } from "./store";
+import { currentConfig, flags as getFlags } from "./store";
 import { scoreSignal, bandFor, type Band } from "./rules/score";
 import { DEFAULT_WEIGHTS, type EventRead } from "./rules/read";
 import { corroborate } from "./pipeline/signals";
@@ -20,6 +20,8 @@ export async function replayV2(hours = 24, thresholds?: { half: number; full: nu
   const cfg = (await currentConfig()).params;
   const half = thresholds?.half ?? cfg.entry_threshold_half; const full = thresholds?.full ?? cfg.entry_threshold_full;
   const stats = await db().select().from(schema.eventTypeStats);
+  const fl = await getFlags();
+  const feeds = { insider: !!fl.insider_feed_enabled, attention: !!fl.attention_feed_enabled };
   const weightOf = (t: string) => stats.find((s) => s.type === t)?.calibratedWeight ?? DEFAULT_WEIGHTS[t] ?? 0.3;
   const sigs = await db().select().from(schema.signals).where(and(gte(schema.signals.at, since), sql`${schema.signals.score} IS NOT NULL`));
   const evIds = [...new Set(sigs.map((s) => s.eventId))];
@@ -37,6 +39,7 @@ export async function replayV2(hours = 24, thresholds?: { half: number; full: nu
       insiderBuy: false, movePct: c.movePct ?? null, relVol: c.relVol ?? null, attentionSpike: false, ageMinutes: c.ageMin ?? 999,
       sincePrevClose: (old.freshness ?? 0) >= 6, isRumour: !!c.read.is_rumour, riskOff: !!c.riskOff,
       earningsContradiction: (old.notes ?? []).some((n) => /contradicts/.test(n)),
+      feeds,
     });
     let band = bandFor(parts.total, full, half);
     if (band === "full" && ((!corr.hasTierA && corr.independentPublishers < 2) || c.riskOff || c.read.is_rumour || c.sourceStatus === "probation")) band = "half";

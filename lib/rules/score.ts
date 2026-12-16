@@ -21,11 +21,28 @@ export type ScoreInput = {
   isRumour: boolean;
   riskOff: boolean;
   earningsContradiction: boolean;
+  /** P0-5: which optional feeds are switched on. Off (default) → their points are removed from the maximum. */
+  feeds?: { insider: boolean; attention: boolean };
 };
+
+/** P0-5: points that depend on feeds that may be switched off. */
+export const FEED_POINTS = { insider: 5, attention: 3 } as const;
+export function maxAvailable(feeds: { insider: boolean; attention: boolean } = { insider: false, attention: false }) {
+  return 100 - (feeds.insider ? 0 : FEED_POINTS.insider) - (feeds.attention ? 0 : FEED_POINTS.attention);
+}
+/** raw points out of `max` → score out of 100 (unchanged when every feed is on). */
+export const rescale = (raw: number, max: number) => Math.round((max >= 100 ? raw : (raw / max) * 100) * 100) / 100;
+export function feedNote(feeds: { insider: boolean; attention: boolean }) {
+  const off = [!feeds.insider && "insider", !feeds.attention && "attention"].filter(Boolean) as string[];
+  if (!off.length) return null;
+  return `scored out of ${maxAvailable(feeds)} (${off.join(" and ")} feed${off.length > 1 ? "s" : ""} off), rescaled`;
+}
 
 export type ScoreParts = {
   trust: number; event: number; corroboration: number; confirmation: number; freshness: number;
   penalties: number; total: number;
+  /** P0-5: points before rescaling, and the maximum they were scored out of */
+  raw?: number; maxAvailable?: number; rescaled?: boolean;
   notes: string[];
 };
 
@@ -57,8 +74,12 @@ export function scoreSignal(i: ScoreInput): ScoreParts {
   if (i.riskOff) notes.push("market risk-off today: size halved, no full size (no score penalty in v2 rules)");
   if (i.earningsContradiction) { pen -= 15; notes.push("text contradicts reported earnings surprise (−15)"); }
 
-  const total = Math.max(0, trust + event + corr + conf + fresh + pen);
-  return { trust: r2(trust), event: r2(event), corroboration: r2(corr), confirmation: r2(conf), freshness: fresh, penalties: pen, total: r2(total), notes };
+  const feeds = i.feeds ?? { insider: false, attention: false };
+  const raw = Math.max(0, trust + event + corr + conf + fresh + pen);
+  const max = maxAvailable(feeds);
+  const total = Math.min(100, rescale(raw, max));
+  const fn = feedNote(feeds); if (fn) notes.push(fn);
+  return { trust: r2(trust), event: r2(event), corroboration: r2(corr), confirmation: r2(conf), freshness: fresh, penalties: pen, total: r2(total), raw: r2(raw), maxAvailable: max, rescaled: max < 100, notes };
 }
 
 export type Band = "full" | "half" | "none";

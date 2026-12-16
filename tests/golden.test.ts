@@ -20,3 +20,25 @@ describe("v2 scoring rules (P0-1)", () => {
   });
   it("near-miss band is 15 points", () => { expect(NEAR_MISS_BAND).toBe(15); });
 });
+
+import { scoreSignal as score5, maxAvailable as max5, rescale as rescale5, feedNote } from "@/lib/rules/score";
+describe("P0-5 score out of what's available", () => {
+  const base = { trust: 0.67, eventWeight: 0.8, materiality: 4, hasTierA: true, independentPublishers: 2, insiderBuy: false, movePct: 3, relVol: 2.5, attentionSpike: false, ageMinutes: 20, sincePrevClose: true, isRumour: false, riskOff: false, earningsContradiction: false };
+  it("raw 55.2 of 92 → 60.0", () => {
+    expect(max5()).toBe(92);
+    expect(rescale5(55.2, 92)).toBe(60);
+  });
+  it("feeds off → rescaled out of 92 with the Why-panel note", () => {
+    const s = score5(base);
+    expect(s.maxAvailable).toBe(92);
+    expect(s.total).toBeCloseTo(77.25 / 0.92, 1);
+    expect(s.notes).toContain("scored out of 92 (insider and attention feeds off), rescaled");
+  });
+  it("a feed switched on counts normally", () => {
+    expect(max5({ insider: true, attention: false })).toBe(97);
+    expect(feedNote({ insider: true, attention: false })).toBe("scored out of 97 (attention feed off), rescaled");
+    const all = score5({ ...base, insiderBuy: true, attentionSpike: true, feeds: { insider: true, attention: true } });
+    expect(all.rescaled).toBe(false);
+    expect(all.total).toBe(all.raw);
+  });
+});
