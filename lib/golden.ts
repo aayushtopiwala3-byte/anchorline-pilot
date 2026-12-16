@@ -2,7 +2,7 @@
 import { sharesFor, applyCashFloor } from "./rules/size";
 import { sellByFor, tradingDaysBetween, type CalDay } from "./calendar";
 import { scoreSignal, bandFor, maxAvailable, rescale } from "./rules/score";
-import { updateBeta, outcomeScore, statusFor, noiseWeight } from "./learning/trust";
+import { updateBeta, outcomeScore, statusFor, noiseWeight, forget } from "./learning/trust";
 import { rulesRead, quoteFound, INJECTION_RE } from "./rules/read";
 import { derived, defaultConfig, ConfigSchema } from "./config/schema";
 import { etParts } from "./time";
@@ -68,7 +68,9 @@ export function runGolden(): GoldenResult[] {
   r.push(check("P0-5", "Raw 55.2 of 92 → 60.0 (half band)", [92, 60, "half"], [maxAvailable({ insider: false, attention: false }), rescale(55.2, 92), bandFor(rescale(55.2, 92), 70, 60)]));
   // G-07 trust
   const up = updateBeta(4, 3, outcomeScore(4), noiseWeight(4)), dn = updateBeta(4, 3, outcomeScore(-6), noiseWeight(-6));
-  r.push(check("G-07", "Tier B (4,3): +4% → (5,3) .625; −6% → (4,4) .500", [5, 3, 0.625, 4, 4, 0.5], [up.a, up.b, +(up.a / (up.a + up.b)).toFixed(3), dn.a, dn.b, +(dn.a / (dn.a + dn.b)).toFixed(3)]));
+  r.push(check("G-07", "Tier B (4,3): +4% → (5,3) .625; −6% → (4,4.25) .485 (losses count 1.25×)", [5, 3, 0.625, 4, 4.25, 0.485], [up.a, up.b, +(up.a / (up.a + up.b)).toFixed(3), dn.a, dn.b, +(dn.a / (dn.a + dn.b)).toFixed(3)]));
+  { const f = forget(6, 4, 4, 3, 3), f2 = forget(6, 4, 4, 3, 2);
+    r.push(check("P0-8f", "Forgetting: n ≥ 3 shrinks (6,4) toward prior (4,3) by 3% → (5.94, 3.97); n 2 unchanged", [5.94, 3.97, 6, 4], [+f.a.toFixed(2), +f.b.toFixed(2), f2.a, f2.b])); }
   // G-08 red flag
   r.push(check("G-08", "3 consecutive wrong → red_flag regardless of mean", "red_flag", statusFor(0.6, 5, 3)));
   // G-09 daily loss

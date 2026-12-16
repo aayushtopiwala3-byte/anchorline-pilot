@@ -241,3 +241,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   in the text; otherwise the signal is rejected R-17 and nothing is sent to the broker. The AI wording may replace
   the pre-entry reason afterwards only if its numbers are grounded and the result still passes the same gate (the
   quote and URL are appended as "Evidence"). Tests: tests/reason.test.ts; R-17 on /selftest.
+- 16 Dec, 16:25 IST, **V3 P0-8 learning refinements** (`lib/learning/trust.ts`, basis unchanged: excess vs the
+  market/sector benchmark). Asymmetric: a wrong call (s < 0.5) adds 1.25 × w × (1 − s) to b; a right call adds
+  w × s to a (and w × (1 − s) to b as before). Forgetting: once a source has n ≥ 3 outcomes, before each update its
+  evidence shrinks toward its tier prior by 3% (a = prior_a + 0.97 × (a − prior_a), same for b). The asymmetry also
+  applies to event-type stats; forgetting applies to sources only (event types have no stored prior). The golden
+  G-07 expectation moves from (4,4) .500 to (4,4.25) .485 as the spec says. Sources page header now says "losses
+  count 1.25× and old results fade 3% per trade". No trade has closed yet, so no stored trust value changes today.
+  Tests: tests/learning.test.ts; G-07 and P0-8f on /selftest.

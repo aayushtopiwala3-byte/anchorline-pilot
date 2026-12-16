@@ -1,7 +1,7 @@
 // §9c: on every close, once per signal, update source + event-type trust. Shadows update red-flagged sources at w=0.5.
 import { and, eq, inArray, lte } from "drizzle-orm";
 import { db, schema } from "../db/client";
-import { isWrong, noiseWeight, outcomeScore, statusFor, updateBeta } from "./trust";
+import { forget, isWrong, noiseWeight, outcomeScore, statusFor, updateBeta } from "./trust";
 import { publisherOf } from "../pipeline/signals";
 import { writeLesson } from "../pipeline/writers";
 import { snapshots } from "../alpaca/data";
@@ -12,7 +12,8 @@ type Src = typeof schema.sources.$inferSelect;
 
 async function applyTo(src: Src, s: number, w: number, ref: { tradeId?: string; shadowId?: number }) {
   const before = src.a / (src.a + src.b);
-  const { a, b } = updateBeta(src.a, src.b, s, w);
+  const f = forget(src.a, src.b, src.priorA, src.priorB, src.n); // old results fade 3% per trade (n ≥ 3)
+  const { a, b } = updateBeta(f.a, f.b, s, w); // losses count 1.25×
   const n = src.n + w;
   const wrong = isWrong(s);
   const consecutiveWrong = wrong ? src.consecutiveWrong + 1 : 0;

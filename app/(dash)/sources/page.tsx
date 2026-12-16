@@ -24,7 +24,7 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
   const changes = hist.filter((h) => h.statusBefore !== h.statusAfter || Math.abs((h.after ?? 0) - (h.before ?? 0)) > 0.02).slice(0, 15);
   return (
     <div className="space-y-5">
-      <PageHead title="Sources" sub="The system chooses its sources and how far to trust each one, and learns from outcomes: every closed trade updates the trust of the source that triggered it (Beta model, priors by tier). Risk rules never change by themselves." />
+      <PageHead title="Sources" sub="The system chooses its sources and how far to trust each one, and learns from outcomes: every closed trade updates the trust of the source that triggered it (Beta model, priors by tier). How trust works: losses count 1.25× and old results fade 3% per trade. Risk rules never change by themselves." />
       <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
         <div className="space-y-5">
         <Card title="Trade-reason sources" sub="Channels that can trigger a trade, with the publishers, authors and issuers the system created under each. ⭐ trusted · ⚪ neutral · 🟠 probation · 🔴 red-flagged (can only corroborate; shadow-tracked). A new publisher starts at its channel's trust and moves only with its own outcomes.">

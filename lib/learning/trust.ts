@@ -8,8 +8,17 @@ export function noiseWeight(excessPct: number) {
   return Math.abs(excessPct) < 0.5 ? 0.5 : 1;
 }
 
+/** V3 P0-8: losses count 1.25× — a wrong call (s < 0.5) adds 1.25 × w × (1 − s) to b; a right call adds w × s to a. */
+export const LOSS_WEIGHT = 1.25;
+/** V3 P0-8: old results fade 3% per update once a source has n ≥ 3 outcomes. */
+export const FORGET = 0.97;
 export function updateBeta(a: number, b: number, s: number, w: number) {
-  return { a: a + w * s, b: b + w * (1 - s) };
+  return { a: a + w * s, b: b + (s < 0.5 ? LOSS_WEIGHT : 1) * w * (1 - s) };
+}
+/** Shrink evidence toward the prior before an update (only once n ≥ 3). */
+export function forget(a: number, b: number, priorA: number, priorB: number, n: number) {
+  if (n < 3) return { a, b };
+  return { a: priorA + FORGET * (a - priorA), b: priorB + FORGET * (b - priorB) };
 }
 
 export type Status = "trusted" | "neutral" | "probation" | "red_flag";
