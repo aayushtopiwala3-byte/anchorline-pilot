@@ -201,7 +201,8 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
   const endEarly = end;
   const latestMin = Math.min(hhmmToMin(ctx.cfg.no_new_entries_after_et), hhmmToMin(day.close) - 60, today === endEarly ? hhmmToMin("13:00") : 9999);
   if (nowMin < openMin + 5 || nowMin > latestMin) return 0;
-  const cands = await db().select().from(schema.signals).where(and(eq(schema.signals.decision, "candidate"), gte(schema.signals.at, since))).orderBy(desc(schema.signals.score)).limit(25);
+  // "traded" too: a signal one book traded is still a candidate for the other book (books decide independently, G-18)
+  const cands = await db().select().from(schema.signals).where(and(inArray(schema.signals.decision, ["candidate", "traded"]), gte(schema.signals.at, since))).orderBy(desc(schema.signals.score)).limit(25);
   // a block that depends on time or state is retried next tick; only permanent blocks (and trades) stick
   const todo = cands.filter((s) => { const r = (s.bookResults as Record<string, { decision?: string; rule?: string }> | null)?.[id]; return !r || (r.decision === "blocked" && RETRYABLE_RULES.has(r.rule ?? "")); });
   if (!todo.length) return 0;

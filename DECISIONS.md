@@ -376,3 +376,8 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   is read (nothing stamped outside it), and blocks that can clear on their own (R-09 window, R-11 pause, R-05 slots,
   R-07 daily loss, R-03 cash, R-X8, R-SC, R-01/R-02 account checks, R-U5 cooldown, R-06 already held) are retried
   each tick. Permanent blocks and trades still stick. No risk rule changed.
+- 16 Dec, 20:06 IST, **FIX (real breakage): PRACTICE could not trade a signal PILOT had traded.** A signal's shared
+  decision becomes "traded" when one book enters; the entry query only read "candidate", so the other book never saw
+  it. Each book now reads candidates and traded signals and decides from its own book result. PRACTICE's 5 R-09 stamps
+  (re-made by the old code just before 9:35) cleared. PILOT entered IRDM, QBTS, KRYS, HRMY, GRAL at 9:35:43 ET (half
+  size, ~4% each).
