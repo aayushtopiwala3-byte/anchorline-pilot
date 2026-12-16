@@ -338,7 +338,7 @@ export async function produceSignals(ctx: SignalCtx, maxReads = 20, budgetMs = 2
       atr: atr14(mk.bars), adv: u.adv, company: u.asset.name, sector, sectorEtf: sectorEtf(sector),
       trust, trustSource: primarySrc.key, sourceStatus: primarySrc.status, channelTrust: mean(chan),
       eventWeight, readMode: r.mode, injection: r.injection, downgrades, riskOff, vix: macro?.vix ?? null,
-      second: second?.available ? { agree: second.agree, read: second.read } : null,
+      second: second?.available ? { agree: second.agree, read: second.read } : second ? { unavailable: true, note: "AI check unavailable — rules decided (no downgrade)" } : null,
       read, url: item.url, headline: item.headline, publishedAt: ev.earliestAt, channel: item.channel, publisher: item.publisher, author: item.author,
       ageMin, spy: snaps.SPY?.price ?? null, corroboratedBy: corr.matched, independentPublishers: corr.independentPublishers, hasTierA: corr.hasTierA,
       materiality: read.materiality, rulesVersion: 2,

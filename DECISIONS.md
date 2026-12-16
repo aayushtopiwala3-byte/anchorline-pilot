@@ -401,3 +401,22 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
      Care/XLV (XLV $174.03 at their own entry, 1-min bar); P-T005, X-T005 GRAL (cancelled, never filled) → Health Care.
      R-16 re-checked: PILOT Health Care 2 positions 8% (limit 3 / 30%) ok; PRACTICE all sectors 1 position, ok.
   5. *Home:* the heading already showed the selected book; the browser tab title now does too.
+- 16 Dec, 21:58 IST, **AI resilience (owner's instruction, after the 9:46 pm freeze; no trading rule or threshold changed).**
+  lib/ai/resilience.ts + lib/ai/client.ts. (1) One shared per-minute bucket for every Gemini call, counted in the
+  database so all serverless instances share it (GEMINI_RPM, default 10; set to 80% of the key's limit once a 429
+  names it). (2) Priorities: email interpreter 1, event reader 2, reason writer 3, second opinion 4, debate 5,
+  lessons/report/family 6, Ask 7. From 80% of the bucket only 1–3 go; at the limit 1–3 wait (up to 15 s, then the
+  fallback model) and 4–7 are skipped and logged as "skipped to save quota" (not failures). (3) 429: Retry-After
+  honoured if ≤ 12 s, one retry, then gemini-3.5-flash-lite once (separate quota; newest flash-lite id that answered
+  on our key), then rules-only. Timeout: one retry with a shorter prompt, then rules-only. Every call is logged once
+  with its path (ai_calls.path, added column). (4) Results cached by input hash (generateText now too). (5) An
+  authorised email the interpreter can't read: regex reader if it is confident (explicit changes or the rule-break /
+  non-Karthik overrides); otherwise new entries are held (R-IH, exits continue), one "Received — holding new entries
+  until parsed" ack is sent, and the interpreter is retried every tick until it parses (status awaiting_ai, not
+  limited by the 4-attempt cap). The ack has its own dedupe key so the final confirmation still goes out. (6) Debate /
+  second opinion unavailable → "AI check unavailable — rules decided", no downgrade. (7) Banner: a working fallback
+  is a grey chip on Overview ("AI fell back to rules for N calls in the last hour"); amber only if the rules path
+  also failed or Karthik's email waited > 15 min; red only for stopped trading (unchanged). (8) tests/resilience.test.ts
+  (429 storm for 30 ticks, 1-hour 503 outage, 30 minutes of 429s on Karthik's email); /selftest AI-01…AI-04.
+  Why now: today's "quota" failures were 503 "high demand" refusals and schema slips; the amber banner made a working
+  fallback look like a fault.

@@ -22,13 +22,13 @@ export function DebateCards({ debate }: { debate: DebateCtx }) {
   );
   return (
     <Card title="Bull / Bear debate" sub="AI argues both sides; the rule decides. The bear can only reduce risk; the bull can never force a trade.">
-      {debate.status === "skipped_ceiling" ? <div className="text-[13px] text-muted">Debate skipped — AI cost ceiling reached (no downgrade).</div> : (
+      {debate.status !== "ran" ? <div className="text-[13px] text-muted">AI check unavailable — rules decided (no downgrade){debate.status === "skipped_ceiling" ? " · AI cost ceiling reached" : " · AI call failed or was skipped to save quota"}.</div> : (
         <div className="grid gap-3 md:grid-cols-2">
           {side("Bull", debate.bull, debate.bull?.catalyst_path ? <div className="text-[12px] text-muted">Path: {debate.bull.catalyst_path}</div> : null)}
           {side("Bear", debate.bear, <div className="text-[12px] text-muted">Red flags: {(debate.bear?.red_flags ?? []).join(", ") || "none"}{debate.bear?.invalidation_trigger ? ` · wrong if: ${debate.bear.invalidation_trigger}` : ""}</div>)}
         </div>
       )}
-      <div className={`mt-2 text-[12.5px] ${debate.outcome.changed ? "text-warn" : "text-muted"}`}>Rule outcome (R-DB): {debate.outcome.note}</div>
+      <div className={`mt-2 text-[12.5px] ${debate.outcome.changed ? "text-warn" : "text-muted"}`}>Rule outcome (R-DB): {debate.status === "ran" ? debate.outcome.note : "no change — the band the rules gave stands"}</div>
     </Card>
   );
 }

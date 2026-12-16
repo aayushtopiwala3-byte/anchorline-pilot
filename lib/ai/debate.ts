@@ -54,6 +54,6 @@ export async function runDebate(input: { headline: string; body: string; ticker:
   const cost = b.cost + r.cost;
   const bull: BullSide | null = b.ok ? { thesis: b.data.thesis, catalyst_path: b.data.catalyst_path, quote: b.data.supporting_quote, verified: quoteFound(b.data.supporting_quote, text) } : null;
   const bear: BearSide | null = r.ok ? { thesis: r.data.thesis, red_flags: r.data.red_flags.length ? r.data.red_flags : ["none"], invalidation_trigger: r.data.invalidation_trigger, quote: r.data.supporting_quote, verified: quoteFound(r.data.supporting_quote, text) } : null;
-  if (!bear) return { status: "failed", bull, bear, outcome: { ...debateBand(band, null), note: "bear call failed — no downgrade" }, cost };
+  if (!bear) return { status: "failed", bull, bear, outcome: { ...debateBand(band, null), note: "AI check unavailable — rules decided (no downgrade)" }, cost };
   return { status: "ran", bull, bear, outcome: debateBand(band, bear), cost };
 }

@@ -1,3 +1,4 @@
+import { aiBannerLevel } from "./ai/resilience";
 import { scoreFeeds } from "./sources/score-feeds";
 // R9 visible health. Anything failing turns it red and shows a banner on every page.
 import { desc, eq, gte, sql, and, ne } from "drizzle-orm";
@@ -76,7 +77,7 @@ export async function healthSnapshot() {
     }
     const fr = await aiFailures();
     const fmt = (b: Record<string, number>) => AI_REASONS.map((k) => `${AI_REASON_LABEL[k]} ${b[k] ?? 0}`).join(" · ");
-    items.push({ name: "AI failures by reason", ok: !fr.amber, detail: `last hour: ${fr.hour.failed}/${fr.hour.total} failed (${(fr.hour.rate * 100).toFixed(1)}%) — ${fmt(fr.hour.by)} · 24 h: ${fr.day.failed}/${fr.day.total} — ${fmt(fr.day.by)}`, severity: "amber" });
+    items.push({ name: "AI failures by reason", ok: !fr.amber, detail: `last hour: ${fr.hour.failed}/${fr.hour.total} fell back to rules (${(fr.hour.rate * 100).toFixed(1)}%) — ${fmt(fr.hour.by)} · skipped to save quota ${fr.hour.skipped} · paths ${Object.entries(fr.hour.paths).map(([k, v]) => `${k} ${v}`).join(", ") || "—"} · 24 h: ${fr.day.failed}/${fr.day.total} — ${fmt(fr.day.by)}`, severity: "amber" });
     const out = await db().select({ status: schema.emailsOut.status, c: sql<number>`count(*)` }).from(schema.emailsOut).groupBy(schema.emailsOut.status);
     const inn = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(ne(schema.emailsIn.status, PERSONAL_STATUS));
     const pers = await db().select({ c: sql<number>`count(*)` }).from(schema.emailsIn).where(eq(schema.emailsIn.status, PERSONAL_STATUS));
@@ -100,19 +101,30 @@ export async function healthSnapshot() {
  *  (at least 5 calls, so one failure overnight doesn't raise a banner). */
 export const AI_REASONS = ["schema_invalid", "timeout", "quota", "other"] as const;
 export const AI_REASON_LABEL: Record<string, string> = { schema_invalid: "schema invalid", timeout: "timeout", quota: "quota", other: "other" };
+/** AI outcome per logical call (16 Dec). A call that fell back to rules is counted once ("rules_only"); calls skipped
+ *  to save quota are counted apart and are never failures. Level follows lib/ai/resilience.ts aiBannerLevel. */
 export async function aiFailures() {
-  const r = await db().execute(sql`SELECT (at > now() - interval '1 hour') AS hr, failure_reason AS reason, ok, COUNT(*)::int AS n
-    FROM ai_calls WHERE at > now() - interval '24 hours' AND cache_hit = false GROUP BY 1, 2, 3`);
-  const rows = (r.rows ?? []) as { hr: boolean; reason: string | null; ok: boolean; n: number }[];
+  const r = await db().execute(sql`SELECT (at > now() - interval '1 hour') AS hr, failure_reason AS reason, ok, COALESCE(path,'') = 'skipped' AS sk,
+      COALESCE(path,'') AS path, COUNT(*)::int AS n
+    FROM ai_calls WHERE at > now() - interval '24 hours' AND cache_hit = false GROUP BY 1, 2, 3, 4, 5`);
+  const rows = (r.rows ?? []) as { hr: boolean; reason: string | null; ok: boolean; sk: boolean; path: string; n: number }[];
   const agg = (hourOnly: boolean) => {
-    const sel = rows.filter((x) => !hourOnly || x.hr);
-    const total = sel.reduce((a, x) => a + x.n, 0); const by: Record<string, number> = {};
-    for (const x of sel) if (!x.ok) by[x.reason ?? "other"] = (by[x.reason ?? "other"] ?? 0) + x.n;
+    const sel = rows.filter((x) => (!hourOnly || x.hr));
+    const real = sel.filter((x) => !x.sk);
+    const total = real.reduce((a, x) => a + x.n, 0); const by: Record<string, number> = {}; const paths: Record<string, number> = {};
+    for (const x of real) { if (!x.ok) by[x.reason ?? "other"] = (by[x.reason ?? "other"] ?? 0) + x.n; paths[x.path || "legacy"] = (paths[x.path || "legacy"] ?? 0) + x.n; }
     const failed = Object.values(by).reduce((a, b) => a + b, 0);
-    return { total, failed, rate: total ? failed / total : 0, by };
+    const skipped = sel.filter((x) => x.sk).reduce((a, x) => a + x.n, 0);
+    return { total, failed, rate: total ? failed / total : 0, by, skipped, paths };
   };
   const hour = agg(true), day = agg(false);
-  return { hour, day, amber: hour.total >= 5 && hour.rate > 0.05 };
+  // did the rules path itself fail? (signals step errors in the last hour) · is Karthik's email waiting?
+  const rf = await db().execute(sql`SELECT COUNT(*)::int AS n FROM tick_steps WHERE at > now() - interval '1 hour' AND status = 'error' AND step IN ('signals','inbox_process')`);
+  const rulesFailed = Number((rf.rows?.[0] as { n?: number })?.n ?? 0);
+  const hold = (await kvGet<{ since: string } | null>("inbox:hold").catch(() => null))?.value;
+  const emailWaitingMin = hold ? minutesAgo(new Date(hold.since)) : null;
+  const level = aiBannerLevel({ rate: hour.rate, total: hour.total, rulesFailed, emailWaitingMin, tradingStopped: false });
+  return { hour, day, rulesFailed, emailWaitingMin, level, amber: level === "amber" };
 }
 
 export async function quickHealth() {
@@ -120,9 +132,10 @@ export async function quickHealth() {
   const amber: string[] = [];
   try {
     const f = await aiFailures();
-    if (f.amber) {
-      const top = Object.entries(f.hour.by).sort((a, b) => b[1] - a[1])[0];
-      amber.push(`AI failures ${(f.hour.rate * 100).toFixed(0)}% in the last hour (${f.hour.failed} of ${f.hour.total}${top ? `, mostly ${AI_REASON_LABEL[top[0]] ?? top[0]}` : ""}) — the rules-only reader takes over for failed calls`);
+    // a fallback that worked is information (grey chip on Overview), not a warning
+    if (f.level === "amber") {
+      if (f.rulesFailed) amber.push(`The rules fallback also failed ${f.rulesFailed}× in the last hour (AI unavailable for ${f.hour.failed} of ${f.hour.total} calls)`);
+      if (f.emailWaitingMin !== null && f.emailWaitingMin > 15) amber.push(`Karthik's email has waited ${Math.round(f.emailWaitingMin)} min for the interpreter — new entries held, exits continue`);
     }
   } catch { /* ignore */ }
   const missing = missingEnv();

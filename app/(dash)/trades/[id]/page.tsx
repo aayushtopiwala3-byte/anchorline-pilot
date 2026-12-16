@@ -124,6 +124,7 @@ export default async function TradePage({ params }: { params: Promise<{ id: stri
         </Card>
 
         <DebateCards debate={ctx.debate as DebateCtx} />
+        {(() => { const so = ctx.second as { agree?: boolean; unavailable?: boolean } | null | undefined; return so ? <div className="text-[12.5px] text-muted">Second opinion (full band only): {so.unavailable ? "AI check unavailable — rules decided (no downgrade)" : so.agree ? "agrees with the first read" : "disagrees — band reduced one step"}</div> : null; })()}
 
         <Card title="Gates passed" sub="Every gate ran at entry; any failure would have blocked the order">
           <ul className="grid gap-1 text-[12.5px]">

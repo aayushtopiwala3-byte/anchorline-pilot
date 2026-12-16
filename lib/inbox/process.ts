@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { db, schema } from "../db/client";
 import { env, senderAddress } from "../env";
 import { generateJson } from "../ai/client";
+import { emailFallback } from "../ai/resilience";
 import { EMAIL_V, EmailParseSchema, emailSystem, type EmailParse } from "../ai/prompts";
 import { ConfigSchema, PARAM_LABELS, fmtParam, ABSOLUTES, SECTORS, type ConfigKey, type PilotConfig } from "../config/schema";
 import { createConfigVersion, currentConfig, kvGet, kvSet, audit } from "../store";
@@ -244,15 +245,15 @@ const reSubject = (s: string | null) => (/^re:/i.test(s || "") ? s! : `Re: ${s |
 async function reply(e: EmailRow, kind: string, html: string, text: string) {
   // Rehearsal emails (scripts/grader-rehearsal.ts) are answered to PRACTICE_REPORT_TO, never to the faculty address.
   const to = e.rehearsal ? [env("PRACTICE_REPORT_TO") || env("CONTACT_EMAIL")].filter(Boolean) : [e.fromAddr!];
-  return sendMail({ to, subject: reSubject(e.subject), html, text: text + footerText(), kind, relatedKey: `reply:${e.messageId}`, inReplyTo: e.messageId, references: e.references });
+  return sendMail({ to, subject: reSubject(e.subject), html, text: text + footerText(), kind, relatedKey: kind === "ack" ? `ack:${e.messageId}` : `reply:${e.messageId}`, inReplyTo: e.messageId, references: e.references });
 }
 
 // ---------- main processor ----------
 export async function processInbox(maxN = 8, onlyIds?: number[]) {
-  const claimable = or(inArray(schema.emailsIn.status, ["new", "retry"]), and(eq(schema.emailsIn.status, "processing"), lt(schema.emailsIn.claimedAt, new Date(Date.now() - 5 * 60000))));
+  const claimable = or(inArray(schema.emailsIn.status, ["new", "retry", "awaiting_ai"]), and(eq(schema.emailsIn.status, "processing"), lt(schema.emailsIn.claimedAt, new Date(Date.now() - 5 * 60000))));
   // rehearsal emails are processed only by scripts/grader-rehearsal.ts (it names them in onlyIds); the scheduler's tick
   // leaves them alone so the script never waits on an email the tick took
-  const where = and(claimable, lt(schema.emailsIn.attempts, 4), onlyIds ? inArray(schema.emailsIn.id, onlyIds) : eq(schema.emailsIn.rehearsal, false));
+  const where = and(claimable, or(lt(schema.emailsIn.attempts, 4), eq(schema.emailsIn.status, "awaiting_ai")), onlyIds ? inArray(schema.emailsIn.id, onlyIds) : eq(schema.emailsIn.rehearsal, false));
   // pilot mail first (authorised or rehearsal), then oldest first
   const rows = await db().select().from(schema.emailsIn).where(where)
     .orderBy(desc(schema.emailsIn.rehearsal), sql`lower(${schema.emailsIn.fromAddr}) = ${env("AUTHORIZED_SENDER").toLowerCase()} desc`, asc(schema.emailsIn.id)).limit(maxN);
@@ -268,6 +269,26 @@ export async function processInbox(maxN = 8, onlyIds?: number[]) {
     }
   }
   return done;
+}
+
+/** Inbox hold (16 Dec): set while an authorised email waits for the interpreter. books.ts reads it and places no new
+ *  entries (rule R-IH); exits, stops and targets continue. Cleared as soon as the email is parsed. */
+export const INBOX_HOLD_KEY = "inbox:hold";
+export type InboxHold = { emailId: number; since: string; subject: string | null } | null;
+async function holdForInterpreter(e: EmailRow, why: string, set: (v: Partial<typeof schema.emailsIn.$inferInsert>) => Promise<void>) {
+  const cur = (await kvGet<InboxHold>(INBOX_HOLD_KEY))?.value;
+  if (!cur || cur.emailId !== e.id) await kvSet(INBOX_HOLD_KEY, { emailId: e.id, since: new Date().toISOString(), subject: e.subject });
+  if (!e.repliedAt) {
+    const html = `<div style="font-family:Inter,Arial,sans-serif;font-size:14px"><p>Hi Karthik,</p><p>Received — holding new entries until parsed. The AI reader is briefly unavailable and the rules reader could not read this email with confidence, so I have not changed anything yet. Open positions keep their stops, targets and sell-by times. I'll apply your instruction and confirm as soon as it is read.</p><p>— Anchorline pilot system</p></div>`;
+    await reply(e, "ack", html, "Received — holding new entries until parsed. Nothing changed yet; exits continue. I'll confirm once it is read.");
+  }
+  await set({ status: "awaiting_ai", repliedAt: e.repliedAt ?? new Date(), actionSummary: `Received — holding new entries until parsed (interpreter unavailable: ${why.slice(0, 80)}). Retrying every tick.` });
+  await audit("inbox", "email_hold", { id: e.id, why: why.slice(0, 160) });
+  return `held ${e.id}`;
+}
+async function releaseHold(emailId: number) {
+  const cur = (await kvGet<InboxHold>(INBOX_HOLD_KEY))?.value;
+  if (cur && cur.emailId === emailId) { await kvSet(INBOX_HOLD_KEY, null); await audit("inbox", "email_hold_released", { id: emailId }); }
 }
 
 async function processOne(e: EmailRow): Promise<string> {
@@ -291,7 +312,15 @@ async function processOne(e: EmailRow): Promise<string> {
     user: `SUBJECT: ${e.subject}\nSIGNATURE LINES: ${signerLine}\n<email>\n${text.slice(0, 6000)}\n</email>`, schema: EmailParseSchema,
   });
   let parsed: EmailParse; let mode = "ai";
-  if (ai.ok) parsed = ai.data; else { parsed = regexParse(`${e.subject}\n${text}`); mode = "regex"; }
+  if (ai.ok) parsed = ai.data;
+  else {
+    parsed = regexParse(`${e.subject}\n${text}`); mode = "regex";
+    parsed.kind = overrideKind(parsed.kind, text);
+    // 16 Dec resilience: an email is never lost. Not confident without the interpreter → hold new entries (exits
+    // continue), acknowledge once, retry the interpreter every tick until it parses.
+    if (!e.rehearsal && emailFallback(parsed) === "hold") return holdForInterpreter(e, ai.error, set);
+  }
+  await releaseHold(e.id);
 
   // deterministic overrides (decide strictly)
   parsed.kind = overrideKind(parsed.kind, text);

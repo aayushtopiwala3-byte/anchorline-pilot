@@ -20,7 +20,7 @@ import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
 
 /** Blocks that can clear on their own (time window, pause, slots, daily loss, cash, conditions, account checks). */
-export const RETRYABLE_RULES = new Set(["R-09", "R-11", "R-05", "R-07", "R-03", "R-X8", "R-SC", "R-01", "R-02", "R-U5", "R-06"]);
+export const RETRYABLE_RULES = new Set(["R-09", "R-11", "R-05", "R-07", "R-03", "R-X8", "R-SC", "R-01", "R-02", "R-U5", "R-06", "R-IH"]);
 export type BookCtx = { cfg: PilotConfig; configVersion: number; cal: CalDay[]; flags: Record<string, boolean>; marketOpen: boolean; riskOff: boolean };
 type Trade = typeof schema.trades.$inferSelect;
 type Log = (msg: string, extra?: object) => void;
@@ -239,6 +239,9 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     // R-11 pause
     const paused = ctx.cfg.trading_paused && (!ctx.cfg.paused_from || new Date(ctx.cfg.paused_from) <= new Date()) && (!ctx.cfg.paused_until || new Date(ctx.cfg.paused_until) > new Date());
     if (paused) { await fail(s.id, "R-11", "new entries paused by Karthik's conditions"); continue; }
+    // R-IH inbox hold: an authorised email is waiting for the interpreter — no new entries until it is read (exits continue)
+    const hold = (await kvGet<{ emailId: number; since: string } | null>("inbox:hold"))?.value;
+    if (hold) { await fail(s.id, "R-IH", `holding new entries until Karthik's email #${hold.emailId} is parsed (received ${fmtEt(new Date(hold.since))})`); continue; }
     // R-SC: a candidate is re-checked against the bar in force NOW (conditions may have changed since it was scored);
     // it can only be held back or sized down here, never sized up
     if (entryBand(s.score, s.band, ctx.cfg.entry_threshold_full, ctx.cfg.entry_threshold_half) === null) { await fail(s.id, "R-SC", `score ${(s.score ?? 0).toFixed(1)} is below the current half bar ${ctx.cfg.entry_threshold_half} (conditions changed since it was scored)`); continue; }

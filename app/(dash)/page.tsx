@@ -9,6 +9,7 @@ import { Donut, WeekBars } from "@/components/charts";
 import { AnimatedNumber, Title, Spot } from "@/components/motion";
 import { usd, usdSigned, pct, pctSigned, inr, countdown, shortText } from "@/lib/fmt";
 import { sectorExposure } from "@/lib/rules/gates";
+import { aiFailures } from "@/lib/health";
 import { fmtIst, fmtShortDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const { s, wk, pos, ready, cfgChange, fx, counts } = data;
   const w = wk.week;
   const name = bookName(book);
+  const aiNote = await aiFailures().catch(() => null);
   const target = 20;
   const pace = w && w.daysElapsed > 0 ? (s.completedCount / Math.max(1, (w.daysElapsed))) : 0;
 
@@ -57,6 +59,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <div className="flex flex-wrap items-center gap-2">
           {w && <Link href="/weeks" className="chip px-3 py-1.5 text-[12.5px]">{w.label} · {fmtShortDay(w.start)}–{fmtShortDay(w.end)} ▾</Link>}
           {ready && <Chip tone={ready.verdict === "PASS" ? "good" : "warn"} className="px-3 py-1.5">Ready for real money? <b>{ready.verdict}</b></Chip>}
+          {aiNote && aiNote.level !== "none" && aiNote.hour.failed > 0 && <Link href="/health" className="chip px-3 py-1.5 text-[12px] text-muted" title="Information, not a fault: the rules reader decided these calls. Details on Health.">AI fell back to rules for {aiNote.hour.failed} call{aiNote.hour.failed === 1 ? "" : "s"} in the last hour</Link>}
         </div>
       </div>
 

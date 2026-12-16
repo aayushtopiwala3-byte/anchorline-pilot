@@ -19,6 +19,7 @@ import { debateBand } from "./rules/debate";
 import { GENESIS, rowHash, verifyRows, type ChainRow } from "./audit-chain";
 import { parseForm4 } from "./sources/insider";
 import { attentionSpike } from "./sources/attention";
+import { admit, parseRetryAfter, aiBannerLevel, emailFallback } from "./ai/resilience";
 
 /** Alpaca calendar for Dec 2026 (24 Dec half-day, 25 Dec holiday) — matches /v2/calendar. */
 export const DEC_2026: CalDay[] = [
@@ -152,6 +153,16 @@ export function runGolden(): GoldenResult[] {
   // V4 R-SC: re-check at entry against the bar in force now
   r.push(check("R-SC", "Entry re-check: 57 scored under a 55 bar → held back at 60; full 72 under a 75 full bar → half; full 72 at 70 → full", [null, "half", "full"],
     [entryBand(57, "half", 70, 60), entryBand(72, "full", 75, 60), entryBand(72, "full", 70, 60)]));
+  // 16 Dec AI resilience: quota/outages never stop trading or lose an email; banner at the right level
+  r.push(check("AI-01", "Rate limiter: at the per-minute limit the email interpreter waits, Ask is skipped; near it the debate is skipped", ["wait", "skip", "skip", "go"],
+    [admit(1, 10, 10), admit(7, 10, 10), admit(5, 8, 10), admit(2, 8, 10)]));
+  r.push(check("AI-02", "429: Retry-After read from Gemini's RetryInfo (31 s); a 503 has none → fallback model, then rules-only", [31, null],
+    [parseRetryAfter('{"error":{"code":429,"details":[{"retryDelay":"31s"}]}}'), parseRetryAfter('{"error":{"code":503,"message":"high demand"}}')]));
+  r.push(check("AI-03", "Banner: 429 storm with rules working → grey; rules also failing → amber; email waiting 20 min → amber; trading stopped → red", ["grey", "amber", "amber", "red"],
+    [aiBannerLevel({ rate: 1, total: 120, rulesFailed: 0, emailWaitingMin: null, tradingStopped: false }), aiBannerLevel({ rate: 1, total: 120, rulesFailed: 2, emailWaitingMin: null, tradingStopped: false }),
+     aiBannerLevel({ rate: 0.3, total: 40, rulesFailed: 0, emailWaitingMin: 20, tradingStopped: false }), aiBannerLevel({ rate: 0, total: 40, rulesFailed: 0, emailWaitingMin: null, tradingStopped: true })]));
+  r.push(check("AI-04", "Email with the AI down: explicit '8%' cap → applied by the regex reader; vague 'be more careful' → hold entries, ack, retry each tick", ["apply_regex", "hold"],
+    [emailFallback(regexParse("From today no single position above 8% of the portfolio. — Karthik")), emailFallback(regexParse("Please be a little more careful this week. — Karthik"))]));
   // V4 B-5: debate rule (R-DB)
   r.push(check("DB-01", "Debate: verified 'already priced in' takes full → half; a half-size trade stays half", ["half", "half"],
     [debateBand("full", { red_flags: ["already_priced_in"], verified: true }).band, debateBand("half", { red_flags: ["already_priced_in"], verified: true }).band]));
