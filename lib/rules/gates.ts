@@ -41,3 +41,25 @@ export function bookPhaseFor(today: string, startDate: string, endDate: string) 
 export function isPaperAccountNumber(n: string | null | undefined) {
   return typeof n === "string" && /^PA/.test(n.trim());
 }
+
+/** R-16 sector concentration. Unknown sector counts as its own sector "Unknown". */
+export type SectorPos = { sector: string | null; value: number };
+export const sectorName = (s: string | null | undefined) => s && s.trim() ? s : "Unknown";
+export function sectorExposure(positions: SectorPos[], equity: number) {
+  const m = new Map<string, { sector: string; count: number; value: number; pct: number }>();
+  for (const p of positions) {
+    const k = sectorName(p.sector);
+    const e = m.get(k) ?? { sector: k, count: 0, value: 0, pct: 0 };
+    e.count++; e.value += p.value; e.pct = equity > 0 ? (e.value / equity) * 100 : 0; m.set(k, e);
+  }
+  return [...m.values()].sort((a, b) => b.pct - a.pct);
+}
+/** After this order, the order's sector must stay within both limits; returns the reason when it would not. */
+export function sectorBlocks(positions: SectorPos[], order: SectorPos, equity: number, maxPositions: number, maxPct: number) {
+  const k = sectorName(order.sector);
+  const cur = sectorExposure(positions, equity).find((e) => e.sector === k) ?? { count: 0, value: 0, pct: 0 };
+  const count = cur.count + 1; const pct = equity > 0 ? ((cur.value + order.value) / equity) * 100 : 100;
+  if (count > maxPositions) return `${k}: would be ${count} positions (max ${maxPositions} per sector)`;
+  if (pct > maxPct + 1e-9) return `${k}: would be ${pct.toFixed(1)}% of the portfolio (max ${maxPct}% per sector)`;
+  return null;
+}

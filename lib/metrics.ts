@@ -260,7 +260,7 @@ export async function pipelineCounts(sinceHours = 24) {
 }
 
 // ---------------- live positions (written by each tick; no broker call on page load) ----------------
-export type PosSnap = { symbol: string; qty: number; marketValue: number; price: number; avgEntry: number; unrealizedPl: number; unrealizedPlPct: number; weightPct: number };
+export type PosSnap = { symbol: string; qty: number; marketValue: number; price: number; avgEntry: number; unrealizedPl: number; unrealizedPlPct: number; weightPct: number; sector?: string };
 export async function positionsSnap(bookId: string) {
   const r = await kvGet<{ at: string; equity: number; cash: number; positions: PosSnap[] }>(`positions:${bookId}`);
   return r?.value ?? null;

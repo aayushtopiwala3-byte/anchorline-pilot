@@ -195,3 +195,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   appears. Applied at storage (text-read channels: wires, FDA — an item left with no ticker is skipped
   `ambiguous_ticker`; FDA name matches are kept) and before scoring (rejected R-U8). The R-U7 entity check no longer
   accepts a bare common-word symbol in the text as naming the company. Tests: tests/tickers.test.ts.
+- 16 Dec, 16:35 IST, **V3 P0-3 sector concentration (R-16).** New conditions `max_positions_per_sector` (default 3,
+  range 1–10) and `max_sector_pct` (default 30, range 10–60), changeable by Karthik's email like any other condition;
+  older stored versions parse with the defaults. Gate after sizing: positions held (market value) + entries still
+  pending + this order must keep the order's sector within both limits, else rejected R-16. Sector = Finnhub industry
+  mapped to the 11 GICS sectors; unknown counts as its own sector "Unknown". Overview's compliance strip gains a
+  "Largest sector" tile; the daily report lists sector exposure under "Still holding". Live config v2 does not store
+  the two keys, so the defaults (3 / 30) apply until an email changes them. Tests in tests/golden.test.ts; R-01b,
+  R-U8 and R-16 also run on /selftest.

@@ -12,7 +12,7 @@ import { calDay, closeMinus, isTradingDay, sellByFor, type CalDay } from "../cal
 import { etDate, etMinutes, hhmmToMin, minutesAgo, etToUtc } from "../time";
 import { applyCashFloor, bracketPrices, round2, sharesFor, stopPct as stopPctFor } from "../rules/size";
 import { recentHalt, upcomingEarnings } from "../sources/context";
-import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
+import { accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks, sectorName, earningsBlocks, staleQuoteBlocks } from "../rules/gates";
 import { writeReason } from "./writers";
 import { secUserAgent } from "../env";
 
@@ -122,11 +122,18 @@ export async function runBook(book: Book, ctx: BookCtx, log: Log) {
   return out;
 }
 
+/** Sector of each ticker this book traded (latest trade wins). */
+async function tickerSectors(id: string) {
+  const rows = await db().select({ t: schema.trades.ticker, s: schema.trades.sector }).from(schema.trades).where(eq(schema.trades.bookId, id)).orderBy(schema.trades.createdAt);
+  return new Map(rows.map((r) => [r.t, r.s]));
+}
+
 async function recordEquity(id: string, equity: number, cash: number, positions: Position[]) {
+  const sectorBy = await tickerSectors(id);
   const today = etDate();
   const maxW = positions.reduce((m, p) => Math.max(m, (Number(p.market_value) / equity) * 100), 0);
   const cashPct = (cash / equity) * 100;
-  await kvSet(`positions:${id}`, { at: nowIso(), equity, cash, positions: positions.map((p) => ({ symbol: p.symbol, qty: Number(p.qty), marketValue: Number(p.market_value), price: Number(p.current_price), avgEntry: Number(p.avg_entry_price), unrealizedPl: Number(p.unrealized_pl), unrealizedPlPct: Number(p.unrealized_plpc) * 100, weightPct: (Number(p.market_value) / equity) * 100 })) });
+  await kvSet(`positions:${id}`, { at: nowIso(), equity, cash, positions: positions.map((p) => ({ symbol: p.symbol, qty: Number(p.qty), marketValue: Number(p.market_value), price: Number(p.current_price), avgEntry: Number(p.avg_entry_price), unrealizedPl: Number(p.unrealized_pl), unrealizedPlPct: Number(p.unrealized_plpc) * 100, weightPct: (Number(p.market_value) / equity) * 100, sector: sectorName(sectorBy.get(p.symbol)) })) });
   await db().insert(schema.navDaily).values({ bookId: id, date: today, equity, cash, nav: equity / 10000 })
     .onConflictDoUpdate({ target: [schema.navDaily.bookId, schema.navDaily.date], set: { equity, cash, nav: equity / 10000 } });
   const last = await db().select({ at: schema.equitySnapshots.at }).from(schema.equitySnapshots).where(eq(schema.equitySnapshots.bookId, id)).orderBy(desc(schema.equitySnapshots.at)).limit(1);
@@ -196,6 +203,7 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
   const openOrders = await listOrders(id, { status: "open", nested: "false" });
   const openBuyNotional = openOrders.filter((o) => o.side === "buy").reduce((s, o) => s + Number(o.qty) * Number(o.limit_price || 0), 0);
   let cash = acct.cash; let pendingBuys = openBuyNotional;
+  const sectorBy = await tickerSectors(id);
 
   for (const s of todo) {
     const c = (s.context || {}) as Record<string, unknown> & { read?: { event_type: string }; url: string; price: number; atr: number | null; company: string; sector: string | null; sectorEtf: string; headline: string; trustSource: string; trust: number; publishedAt: string; riskOff: boolean };
@@ -268,6 +276,13 @@ async function tryEntries(book: Book, ctx: BookCtx, acct: AcctState, end: string
     if (!cf.ok) { await fail(s.id, "R-03", cf.reason); continue; }
     qty = Math.min(qty, cf.shares);
     if (qty < 1) { await fail(s.id, "R-03", "position too small after limits"); continue; }
+    // R-16 sector concentration: positions held + entries still pending, then this order
+    {
+      const held = acct.positions.map((p) => ({ sector: sectorBy.get(p.symbol) ?? null, value: Math.abs(Number(p.market_value)) }));
+      const pending = active.filter((t) => t.status === "pending_entry" && !acct.positions.some((p) => p.symbol === t.ticker)).map((t) => ({ sector: t.sector, value: (t.qty ?? 0) * (t.limitPrice ?? 0) }));
+      const why = sectorBlocks([...held, ...pending], { sector: c.sector, value: qty * limit }, acct.equity, ctx.cfg.max_positions_per_sector, ctx.cfg.max_sector_pct);
+      if (why) { await fail(s.id, "R-16", `sector limit — ${why}`); continue; }
+    }
     let bars: Record<string, { h: number; l: number; c: number; o: number; v: number; t: string }[]> = {};
     try { bars = await dailyBars([s.ticker], 25); } catch { /* fall back to max stop */ }
     const atr = atr14(bars[s.ticker] || []) ?? c.atr ?? null;

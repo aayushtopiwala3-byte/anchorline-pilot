@@ -51,3 +51,26 @@ describe("V3 P0-1 paper-account prefix (R-01b)", () => {
     expect(isPaperAccountNumber(null)).toBe(false);
   });
 });
+
+import { sectorBlocks, sectorExposure } from "../lib/rules/gates";
+import { ConfigSchema as CfgV3, defaultConfig as defV3 } from "../lib/config/schema";
+describe("V3 P0-3 sector concentration (R-16)", () => {
+  const eq = 100_000;
+  it("3 tech positions → 4th tech rejected", () => {
+    const pos = [1, 2, 3].map(() => ({ sector: "Technology", value: 4000 }));
+    expect(sectorBlocks(pos, { sector: "Technology", value: 4000 }, eq, 3, 30)).toMatch(/4 positions/);
+    expect(sectorBlocks(pos, { sector: "Health Care", value: 4000 }, eq, 3, 30)).toBeNull();
+  });
+  it("28% tech + 4% order → rejected", () => {
+    expect(sectorBlocks([{ sector: "Technology", value: 28_000 }], { sector: "Technology", value: 4000 }, eq, 3, 30)).toMatch(/32\.0%/);
+  });
+  it("unknown sector counts as its own sector; config ranges 1–10 and 10–60, defaults 3 / 30", () => {
+    expect(sectorExposure([{ sector: null, value: 5000 }, { sector: "", value: 5000 }], eq)[0]).toMatchObject({ sector: "Unknown", count: 2 });
+    const d = defV3("2026-12-23");
+    expect([d.max_positions_per_sector, d.max_sector_pct]).toEqual([3, 30]);
+    expect(CfgV3.safeParse({ ...d, max_sector_pct: 70 }).success).toBe(false);
+    expect(CfgV3.safeParse({ ...d, max_positions_per_sector: 0 }).success).toBe(false);
+    const { max_positions_per_sector: _a, max_sector_pct: _b, ...old } = d; void _a; void _b;
+    expect(CfgV3.parse(old).max_sector_pct).toBe(30); // older stored versions still parse
+  });
+});

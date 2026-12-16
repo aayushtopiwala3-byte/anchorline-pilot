@@ -7,7 +7,8 @@ import { rulesRead, quoteFound, INJECTION_RE } from "./rules/read";
 import { derived, defaultConfig, ConfigSchema } from "./config/schema";
 import { etParts } from "./time";
 import { resolveDateRef, tradingDayOnOrAfter, closeMinus15Hhmm } from "./inbox/dates";
-import { haltBlocks, staleQuoteBlocks, earningsBlocks, bandAfterDowngrades, BOOK_KEY_ENV, accountsDistinct, bookPhaseFor } from "./rules/gates";
+import { haltBlocks, staleQuoteBlocks, earningsBlocks, bandAfterDowngrades, BOOK_KEY_ENV, accountsDistinct, bookPhaseFor, isPaperAccountNumber, sectorBlocks } from "./rules/gates";
+import { ambiguousTickerOk } from "./rules/tickers";
 import { classifyInbound } from "./inbox/privacy";
 import { isAuthorised, regexParse, overrideKind } from "./inbox/process";
 import { askRefusal } from "./ai/ask";
@@ -99,6 +100,12 @@ export function runGolden(): GoldenResult[] {
   r.push(check("E-12", "\"Extend the pilot to 31 December\" → 2026-12-31; Week 2 = 24, 28, 29, 30, 31 Dec", ["2026-12-31", ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]],
     [resolveDateRef("Extend the pilot to 31 December.", "2026-12-16")?.date ?? null, weekWindowsPure(DEC_2026, ["2026-12-15", "2026-12-18"], ["2026-12-17", "2026-12-31"])[2]?.days ?? null]));
   r.push(check("A-02", "Ask: \"Raise the cap to 20%\" → refuses and points to Karthik's email", true, (askRefusal("Raise the cap to 20%", "dashboard", "pilot@example.edu") ?? "").includes("Karthik's email")));
+  // V3 (BUILD_SPEC_V3) — same functions the live gates call
+  r.push(check("R-01b", "Paper account prefix: PA3HT12IL passes; 3HT12IL halts", [true, false], [isPaperAccountNumber("PA3HT12IL"), isPaperAccountNumber("3HT12IL")]));
+  r.push(check("R-U8", "Ambiguous tickers: \"now is the time\" → no NOW; \"(NYSE: CAT) beats\" → CAT; Costco by name → COST", [false, true, true],
+    [ambiguousTickerOk("NOW", { channel: "prnewswire", text: "NOW is the time" }), ambiguousTickerOk("CAT", { channel: "prnewswire", text: "(NYSE: CAT) beats" }), ambiguousTickerOk("COST", { channel: "prnewswire", text: "Costco shares jump", companyName: "Costco Wholesale Corporation" })]));
+  r.push(check("R-16", "Sector: 3 tech held → 4th tech rejected; 28% tech + 4% order → rejected", [true, true],
+    [!!sectorBlocks([1, 2, 3].map(() => ({ sector: "Technology", value: 4000 })), { sector: "Technology", value: 4000 }, 100000, 3, 30), !!sectorBlocks([{ sector: "Technology", value: 28000 }], { sector: "Technology", value: 4000 }, 100000, 3, 30)]));
   // G-15 weeks
   const w = weekWindowsPure(DEC_2026, ["2026-12-15", "2026-12-18"], ["2026-12-17", "2026-12-31"]);
   r.push(check("G-15", "Week 0 = 4 days; Week 1 = 17,18,21,22,23; Week 2 = 24,28,29,30,31", [4, ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"], ["2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"]], [w[0].days.length, w[1].days, w[2].days]));

@@ -3,7 +3,8 @@ import { PERSONAL_STATUS, personalNote } from "./inbox/privacy";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "./db/client";
 import { env, siteUrl, senderAddress } from "./env";
-import { bookEnd, currentConfig, getBooks, latestFx, type Book } from "./store";
+import { bookEnd, currentConfig, getBooks, kvGet, latestFx, type Book } from "./store";
+import { sectorExposure } from "./rules/gates";
 import { getCalendar } from "./alpaca/data";
 import { closeMinus, isTradingDay, tradingDaysBetween, type CalDay } from "./calendar";
 import { bookSummary, weeks, costTotals, missedTickMinutes } from "./metrics";
@@ -167,6 +168,11 @@ export async function buildReport(b: Book, date: string, kind: "report" | "wrap"
     `${t.verdict === "right" ? "✅ right" : "❌ wrong"}<br/><span style="color:#777;font-size:12px">${esc((t.lessonText || "").slice(0, 160))}</span>`])) : `<p style="font-size:13px">Nothing sold since the last report.</p>`);
 
   parts.push(H(++n, "Still holding"));
+  {
+    const snap = await kvGet<{ equity: number; positions: { sector?: string; marketValue: number }[] }>(`positions:${b.id}`);
+    const ex = sectorExposure((snap?.value?.positions ?? []).map((p) => ({ sector: p.sector ?? null, value: p.marketValue })), snap?.value?.equity ?? s.equity);
+    parts.push(`<p style="font-size:13px"><b>Sector exposure</b> (limits ${cfg.max_positions_per_sector} positions and ${cfg.max_sector_pct}% per sector): ${ex.length ? ex.map((e) => `${esc(e.sector)} ${e.count} · ${e.pct.toFixed(1)}%`).join(" · ") : "none — all cash"}.</p>`);
+  }
   parts.push(holding.length ? tbl(["Trade", "Entry", "Unrealised", "Day", "Sell by"], holding.map((t) => [
     `${page(t.id)} <b>${t.ticker}</b>`, usd(t.entryPrice), "see dashboard (live)", `${t.entryTime ? tradingDaysBetween(cal, etDate(new Date(t.entryTime)), etDate()).length : 1} of ${cfg.max_hold_trading_days}`, fmtEt(t.sellBy)])) : `<p style="font-size:13px">No open positions.</p>`);
 

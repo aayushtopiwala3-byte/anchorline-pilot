@@ -8,6 +8,7 @@ import { AskPanel } from "@/components/AskPanel";
 import { Donut, WeekBars } from "@/components/charts";
 import { AnimatedNumber, Title, Spot } from "@/components/motion";
 import { usd, usdSigned, pct, pctSigned, inr, countdown, shortText } from "@/lib/fmt";
+import { sectorExposure } from "@/lib/rules/gates";
 import { fmtIst, fmtShortDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -97,9 +98,11 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           {/* COMPLIANCE */}
           <section className="card card-pad">
             <div className="mb-3 flex items-center justify-between"><h2 className="display flex items-center gap-2 text-[18px] font-semibold"><ShieldCheck size={18} /> Compliance board</h2><span className="text-[12px] text-muted">live from the account, every tick</span></div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
               {[
                 { l: "Largest position", v: pct(Math.max(s.maxWeightPct, ...(pos?.positions ?? []).map((p) => p.weightPct), 0), 1), ok: true, sub: `limit ${s.cfg.position_limit_pct}%` },
+                (() => { const top = sectorExposure((pos?.positions ?? []).map((p) => ({ sector: p.sector ?? null, value: p.marketValue })), pos?.equity ?? s.equity)[0];
+                  return { l: "Largest sector", v: top ? pct(top.pct, 1) : "—", ok: !top || (top.pct <= s.cfg.max_sector_pct && top.count <= s.cfg.max_positions_per_sector), sub: top ? `${top.sector} · ${top.count} of max ${s.cfg.max_positions_per_sector} · limit ${s.cfg.max_sector_pct}%` : `limits ${s.cfg.max_positions_per_sector} positions / ${s.cfg.max_sector_pct}% per sector` }; })(),
                 { l: "Lowest cash", v: pct(s.minCashPct, 1), ok: s.minCashPct >= 0, sub: `now ${pct(s.cashPct, 1)} · never below 0` },
                 { l: "Oldest hold", v: `day ${s.oldestHoldDay} of ${s.maxHoldDays}`, ok: s.oldestHoldDay <= s.maxHoldDays, sub: "sold by the sell-by time" },
                 { l: "Trades without a link", v: String(s.tradesWithoutLink), ok: s.tradesWithoutLink === 0, sub: "link checked before entry" },
