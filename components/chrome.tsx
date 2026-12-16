@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutGrid, ArrowLeftRight, CalendarRange, Radio, SlidersHorizontal, Inbox, Coins, Gauge, HeartPulse, Sunrise,
-  Crown, Users, HelpCircle, FlaskConical, Search, Moon, Sun, Anchor, Menu, X,
+  Crown, Users, HelpCircle, FlaskConical, TestTubes, Search, Moon, Sun, Anchor, Menu, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +33,7 @@ export function Sidebar({ familyHref }: { familyHref: string }) {
     { href: familyHref, label: "Family view (F-07)", icon: Users },
     { href: "/why", label: "Why this exists", icon: HelpCircle },
     { href: "/selftest", label: "Self-test", icon: FlaskConical },
+    { href: "/simulation", label: "Simulation lab", icon: TestTubes },
   ];
   const Item = ({ href, label, icon: Icon }: { href: string; label: string; icon: typeof LayoutGrid }) => {
     const active = isActive(path, href.split("?")[0]);
@@ -67,7 +68,7 @@ export function Sidebar({ familyHref }: { familyHref: string }) {
 export function MobileNav({ familyHref }: { familyHref: string }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const all = [...NAV_MAIN, { href: "/owner", label: "Owner view", icon: Crown }, { href: familyHref, label: "Family view (F-07)", icon: Users }, { href: "/why", label: "Why this exists", icon: HelpCircle }, { href: "/selftest", label: "Self-test", icon: FlaskConical }];
+  const all = [...NAV_MAIN, { href: "/owner", label: "Owner view", icon: Crown }, { href: familyHref, label: "Family view (F-07)", icon: Users }, { href: "/why", label: "Why this exists", icon: HelpCircle }, { href: "/selftest", label: "Self-test", icon: FlaskConical }, { href: "/simulation", label: "Simulation lab", icon: TestTubes }];
   return (
     <>
       <nav className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-line bg-card/95 px-2 py-2 backdrop-blur lg:hidden">

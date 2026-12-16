@@ -184,18 +184,18 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   book: next due time, recipients and sender (masked), and the last report's subject and status once sent.
 
 ### BUILD_SPEC_V3 (16 Dec)
-- 16 Dec, 16:05 IST, **V3 P0-1 paper-account prefix (R-01b).** Every tick, each book reads /v2/account; if the account
+- 16 Dec, 15:55 IST, **V3 P0-1 paper-account prefix (R-01b).** Every tick, each book reads /v2/account; if the account
   number does not start with "PA" the book is set to halted (reason R-01b) before any order — entries and exits —
   and Health shows red (quick banner + a per-book "paper account (R-01b)" line). The halt clears itself if a later
   tick sees a PA account. The stored account number now follows the live one, so the same-account check uses current
   data. Test: "PA3HT12IL" passes, "3HT12IL" halts.
-- 16 Dec, 16:15 IST, **V3 P0-2 ambiguous tickers (R-U8).** `lib/rules/tickers.ts` holds the 47 short/common-word
+- 16 Dec, 15:58 IST, **V3 P0-2 ambiguous tickers (R-U8).** `lib/rules/tickers.ts` holds the 47 short/common-word
   symbols from the spec. For them a ticker counts only if the text writes it as a ticker ($NOW, (NYSE: NOW),
   NYSE:NOW), the feed tags it (Alpaca symbols[], EDGAR CIK map, Finnhub symbol query), or the company's own name
   appears. Applied at storage (text-read channels: wires, FDA — an item left with no ticker is skipped
   `ambiguous_ticker`; FDA name matches are kept) and before scoring (rejected R-U8). The R-U7 entity check no longer
   accepts a bare common-word symbol in the text as naming the company. Tests: tests/tickers.test.ts.
-- 16 Dec, 16:35 IST, **V3 P0-3 sector concentration (R-16).** New conditions `max_positions_per_sector` (default 3,
+- 16 Dec, 16:01 IST, **V3 P0-3 sector concentration (R-16).** New conditions `max_positions_per_sector` (default 3,
   range 1–10) and `max_sector_pct` (default 30, range 10–60), changeable by Karthik's email like any other condition;
   older stored versions parse with the defaults. Gate after sizing: positions held (market value) + entries still
   pending + this order must keep the order's sector within both limits, else rejected R-16. Sector = Finnhub industry
@@ -203,7 +203,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   "Largest sector" tile; the daily report lists sector exposure under "Still holding". Live config v2 does not store
   the two keys, so the defaults (3 / 30) apply until an email changes them. Tests in tests/golden.test.ts; R-01b,
   R-U8 and R-16 also run on /selftest.
-- 16 Dec, 16:25 IST, **V3 P0-4 catalyst horizon (R-X9).** Each signal gets INTRADAY or MULTI_DAY (`lib/rules/horizon.ts`),
+- 16 Dec, 16:06 IST, **V3 P0-4 catalyst horizon (R-X9).** Each signal gets INTRADAY or MULTI_DAY (`lib/rules/horizon.ts`),
   stored on the signal context and on the trade (`trades.horizon`, `horizon_basis`). Type defaults from the spec;
   the 90-day calibration replay (16 Dec run) overrides when n ≥ 15: day-1 median excess above the day-2/day-3 medians
   → INTRADAY, otherwise MULTI_DAY. With today's calibration data: exec_appointment → INTRADAY (data agrees with the
@@ -214,7 +214,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   12:45 pm on half-days) and count as completed trades; MULTI_DAY keeps the max-hold rule. The AI reader now returns
   an optional horizon suggestion with a verbatim quote (prompt event-reader-v2); it is shown in the Why panel with
   "shown only, never decides". Tests: tests/horizon.test.ts; R-X9 on /selftest.
-- 16 Dec, 16:20 IST, **V3 P0-5 trailing stop (R-X3b), held at the broker.** `trailStop()` in `lib/rules/gates.ts`:
+- 16 Dec, 16:10 IST, **V3 P0-5 trailing stop (R-X3b), held at the broker.** `trailStop()` in `lib/rules/gates.ts`:
   only after the breakeven ratchet (R-X3), once the peak (highest last-trade price seen by the every-minute tick,
   stored as `trades.peak_price`) reaches entry + 1.5 × stop distance, the broker stop leg is replaced (Alpaca PATCH)
   with max(entry, peak − 1 × stop distance), rounded to the cent. At most one replacement per minute
@@ -222,7 +222,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   (purpose `trail_stop`; the breakeven replacement is now saved too, purpose `ratchet_stop`) and in the audit log. A
   stop fill after trailing is labelled "R-X1 (trailing stop, R-X3b)". The trim path's OCO re-protect now keeps the
   trailed stop instead of dropping back to breakeven. Tests in tests/golden.test.ts; R-X3b on /selftest.
-- 16 Dec, 16:15 IST, **V3 P0-6 "trade more" email preset.** `lib/inbox/presets.ts`. From the authorised sender,
+- 16 Dec, 16:14 IST, **V3 P0-6 "trade more" email preset.** `lib/inbox/presets.ts`. From the authorised sender,
   "trade more", "be more aggressive", "we need more trades", "increase activity", "loosen up" → both entry
   thresholds −5 (half never below 55, full never below 65) and max open positions +2 (never above 12); sizes,
   caps, cash floor and hold rule untouched. "be more conservative / careful / selective", "trade less", "tighten" →
@@ -233,7 +233,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   names the preset, lists before → after for every value, and says explicit numbers override presets. A "trade
   more" email signed by Anand is refused like any other loosening request. Tests: tests/presets.test.ts; P-MORE on
   /selftest.
-- 16 Dec, 16:20 IST, **V3 P0-7 written-reason gate (R-17).** `lib/rules/reason.ts`. The reason is now written by
+- 16 Dec, 16:16 IST, **V3 P0-7 written-reason gate (R-17).** `lib/rules/reason.ts`. The reason is now written by
   code before the order (it used to be written after submission): ticker, headline, source, the verified key
   quote, the event URL, score, band, size, stop and sell-by. `reasonGate()` requires ≥ 80 characters, an http(s)
   event URL contained in the text, and the key quote (≥ 12 characters; verified against the source at read time —
@@ -241,7 +241,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   in the text; otherwise the signal is rejected R-17 and nothing is sent to the broker. The AI wording may replace
   the pre-entry reason afterwards only if its numbers are grounded and the result still passes the same gate (the
   quote and URL are appended as "Evidence"). Tests: tests/reason.test.ts; R-17 on /selftest.
-- 16 Dec, 16:25 IST, **V3 P0-8 learning refinements** (`lib/learning/trust.ts`, basis unchanged: excess vs the
+- 16 Dec, 16:17 IST, **V3 P0-8 learning refinements** (`lib/learning/trust.ts`, basis unchanged: excess vs the
   market/sector benchmark). Asymmetric: a wrong call (s < 0.5) adds 1.25 × w × (1 − s) to b; a right call adds
   w × s to a (and w × (1 − s) to b as before). Forgetting: once a source has n ≥ 3 outcomes, before each update its
   evidence shrinks toward its tier prior by 3% (a = prior_a + 0.97 × (a − prior_a), same for b). The asymmetry also
@@ -251,14 +251,34 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   Tests: tests/learning.test.ts; G-07 and P0-8f on /selftest.
 
 ### BUILD_SPEC_V4 FINAL (16–17 Dec)
-- 16 Dec, 16:50 IST, **V4 A-1 completion audit** → `COMPLETION_AUDIT.md` (30 items). Fixed now, no trading effect:
+- 16 Dec, 16:35 IST, **V4 A-1 completion audit** → `COMPLETION_AUDIT.md` (30 items). Fixed now, no trading effect:
   (1) week selector on /weeks (`?week=`, prev-week deltas still compare with the book's previous week);
   (2) AA contrast — light red #d93036 → #b3242a, green #23863a → #1a6e2e, amber #b97a00 → #7f5400, faint grey
   #9a9aa4 → #6a6a74 (light) and #70707a → #8b8b95 (dark); all now ≥ 4.8:1 on page and card backgrounds and ≥ 4.2 on
   the tinted banner backgrounds. Trading-logic gaps (debate, audit chain, insider/attention feeds) are left for
   Phase B.
-- 16 Dec, 16:50 IST, **V4 A-2 CI.** `.github/workflows/ci.yml` on push and pull request: npm ci, lint, tsc, vitest,
+- 16 Dec, 16:35 IST, **V4 A-2 CI.** `.github/workflows/ci.yml` on push and pull request: npm ci, lint, tsc, vitest,
   next build; badge in README. No secrets, no deploy. `next lint` showed 16 errors, all React Compiler advisories
   (set-state-in-effect mounted checks, refs read in vendored animation components, `<select>` helpers built inside a
   server component, a cookie write in a click handler); none is a bug, so they are set to "warn" instead of
   rewriting UI code during the freeze window. Desktop-sync duplicates ("* 2.*") are ignored by lint.
+- 16 Dec, 16:45 IST, **V4 A-4 docs and viva.** README: new "How it decides — details" section (Books and weeks, Score
+  out of what's available, How trust works, Holding horizons, Sector limits, Trailing stop and written reason, Privacy
+  filter, Simulation lab); the tick outline and the Components Map regenerated from the current code (privacy
+  filter, presets, R-U8/R-16/R-17/R-01b, horizons, trailing stop, learning weights, calibration and the simulation
+  lab as a separate box). VIVA.md: six boxes, a 2-minute demo path, and the question bank answered from the code
+  (zero-trade night and the score report, calibration weights, rescaling out of 92, broker-side stops, trust vs the
+  market, why one loss doesn't ban a source, losses 1.25×, the email filter, what we didn't build).
+- 16 Dec, 16:50 IST, **V4 A-3 simulation lab.** `scripts/simulate.ts` replayed the last 5 completed US sessions
+  (9–15 Dec) through the live rule code with a rules-only read: 10,455 Alpaca news items → 849 positive single/dual-ticker
+  events → 289 reached scoring → **1 trade, 1 completed**. SIM-T001 SNY (score 62.8, half size, 1.97%), entered
+  11 Dec 11:45 ET at $53.14, sold by the time-stop on day 3 (15 Dec 3:45 pm ET) at $52.98: −$6.03 (−0.31%) vs the S&P 500
+  −2.93% over the same window (excess +2.62%, so trust rose .571 → .603). Book −0.006% vs S&P 500 −4.56% over the 5 days;
+  max position 1.97%, min cash 98.03%, longest hold 3 trading days, no breaches. Of 289 scored, 38 were near-misses and
+  250 below the bar; 222 earlier candidates had no 15-minute bar before the entry cut-off, 68 failed liquidity, 51 price,
+  29 the entity check. Caveats: corroboration (up to 15 points), halts, the earnings gate, the link check, the AI read
+  and the second opinion are not replayed, so simulated scores sit below live ones and trade counts are a floor; the one
+  trade came from a rules-only read that labelled an award press release "FDA approval", which the live AI read and
+  second opinion are there to catch. Results are only in the `sim` schema and on /simulation ("Simulation — not real
+  trades, not the graded account"); never in live views, weekly history, readiness or reports. The script refreshes
+  the shared company-profile and calendar caches (same values the live system fetches).

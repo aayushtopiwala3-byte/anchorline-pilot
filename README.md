@@ -49,49 +49,55 @@ GitHub Actions (5 min, backup) ─┴─► POST /api/tick  (Bearer CRON_SECRET;
   5 score    0–100 = trust 25 + event 25 + corroboration 15 + price/volume confirmation 20 + freshness 15 − penalties
   6 gates    R-01…R-15 per book (paper guard, account config, cash floor, caps, halts, earnings, window, link resolves…)
   7 order    bracket GTC limit (stop by ATR, target by R multiple) — stops are held at the broker
-  8 exits    stop/target · ratchet · adverse news · trims · time-stop 3:45 pm ET on trading day 3 · flatten orders
-  9 learn    closed trade vs S&P 500 / sector ETF over the identical window → Beta trust update of the source
+  8 exits    stop/target · breakeven ratchet · trailing stop · adverse news · trims · horizon time-stop · flatten orders
+  9 learn    closed trade vs S&P 500 / sector ETF over the identical window → Beta trust update (losses 1.25×, 3% fade)
  10 inbox    Gmail IMAP every 2 min (Inbox, Spam, All Mail) → classify → apply / decline / answer / ignore
  11 reports  daily report per book at 7:15 pm IST (before the 8 pm IST open), quiet days included
 ```
 
 ## Components Map
 
+Regenerated 16 Dec from the code (`lib/`, `app/`, `scripts/`). GitHub renders this diagram directly; a PNG copy for docs/ is still to be exported.
+
 ```mermaid
 flowchart LR
   subgraph Trigger
     T1[cron-job.org · 1 min]
     T2[GitHub Actions · 5 min backup]
-    T3[Inbound email]
+    T3[Inbound email · IMAP every 2 min]
   end
   subgraph Input
-    I1[SEC EDGAR 8-K · Benzinga · Business Wire · PR Newswire · FDA · Fed]
-    I2[Alpaca prices, bars, calendar, clock]
-    I3[Nasdaq halts · Finnhub earnings/profile · FRED VIX · FX]
-    I4[Gmail IMAP: Inbox · Spam · All Mail]
+    I1[SEC 8-K · Benzinga · Business Wire · PR Newswire · FDA · Finnhub news watchlist]
+    I2[Alpaca prices · bars · calendar · account]
+    I3[Nasdaq halts · Finnhub earnings/profile · FRED VIX · Fed · FX]
+    I4[Gmail: privacy filter → authorised / pilot-related / personal hash only]
   end
   subgraph Context
-    C1[Config version<br/>set ONLY by Karthik's email]:::human
-    C2[Source trust · Beta model]
-    C3[Event-type weights · calibration]
-    C4[Open positions + account state per book]
+    C1[Config version — set ONLY by Karthik's email<br/>presets: trade more / be conservative]:::human
+    C2[Source trust · Beta · losses 1.25× · 3% fade]
+    C3[Event weights + horizons · 90-day calibration]
+    C4[Positions · sectors · account per book]
   end
-  subgraph Processing["Processing (rules — deterministic)"]
-    P1[Cluster R-S2] --> P2[Universe R-U] --> P3[Score 0–100] --> P4[Gates R-01…R-15] --> P5[Sizing + bracket]
-    P6[Exits R-X1…R-X8]
+  subgraph Processing["Rules — deterministic (lib/rules, lib/pipeline)"]
+    P1[Cluster R-S2 + corroboration] --> P2[Universe R-U1…R-U8] --> P3[Score out of 92 → 100] --> P4[Gates R-01…R-17 · R-01b PA · R-16 sector] --> P5[Size · reason R-17 · bracket at broker]
+    P6[Exits: stop · target · breakeven · trailing R-X3b · horizon time-stop R-X9 · news · trims]
     P7[Learning · weekly ledger · readiness]
   end
-  subgraph AI["AI (Gemini Flash — reads & writes, never trades)"]
-    A1[Event reader + second opinion]
+  subgraph AI["AI — Gemini Flash reads & writes, never trades"]
+    A1[Event reader · quote verified · horizon hint shown only]
     A2[Email interpreter]
     A3[Ask Anchorline · read-only tools]
-    A4[Reason / lesson / summary / letter writers]
+    A4[Reason / lesson / letter writers · numbers post-checked]
   end
   subgraph Output
     O1[Alpaca PRACTICE orders]
     O2[Alpaca PILOT orders]
-    O3[Daily reports · acks · alerts]
-    O4[Dashboard · family letter · PDF]
+    O3[Daily reports · wrap · acks · alerts]
+    O4[Dashboard · family letter · PDF · /selftest]
+  end
+  subgraph Lab["Separate — never in graded views"]
+    L1[Calibration replay]
+    L2[Simulation lab · schema sim]
   end
   T1 & T2 --> I1 & I2 & I3
   T3 --> I4
@@ -105,6 +111,7 @@ flowchart LR
   P7 --> C2
   A4 --> O3 & O4
   A3 --> O4
+  L1 --> C3
   classDef human fill:#c6f432,stroke:#3d5200,color:#000
 ```
 
@@ -159,6 +166,57 @@ Where a sentence can be read two ways, we pick the reading that satisfies both l
 - **"Each evening before the US market opens."** Reports at 7:15 pm IST, i.e. before the 8:00 pm IST open, on every
   trading day of each book, quiet days included.
 
+## How it decides — details (V2–V4)
+
+### Books and weeks
+Two books on two different Alpaca paper accounts: **PRACTICE (X)** 15–18 Dec and **PILOT (P)** 17–23 Dec (the graded
+account). Every book checks its account number starts with "PA" (R-01b) and that the two books use different
+accounts; PILOT places nothing before 17 Dec. Week 0 = the whole PRACTICE book; Week 1 = the first 5 trading days of
+PILOT; Week N = each next 5 trading days. /weeks has a book filter and a week selector; CSV at /api/export/weeks.
+
+### Score out of what's available
+The score has 100 points: trust 25, event 25, corroboration 15 (incl. insider buying 5), confirmation 20 (incl.
+attention spike 3), freshness 15, minus penalties. The insider and attention feeds are switched off, so 8 points can
+never be earned: while a feed's flag is off the score is raw ÷ 92 × 100 ("scored out of 92 … rescaled" in the Why
+panel). Turning a feed on puts its points back. Thresholds stay 60 (half size) and 70 (full size).
+
+### How trust works
+Each source (channel, and publisher underneath it) has a Beta(a, b) trust starting from its tier prior. When a trade
+closes, its return minus the benchmark's (S&P 500, or the sector ETF) over the same window gives s = clamp(0.5 +
+excess/8%, 0, 1). A right call adds w × s to a; a wrong call (s < 0.5) adds **1.25 ×** w × (1 − s) to b. Once a source
+has 3 or more outcomes, its evidence first **fades 3%** toward the prior, so old results matter less. Three wrong calls
+in a row → red-flagged: it can only corroborate and is shadow-tracked to earn trust back. One loss never bans a source.
+
+### Holding horizons
+Each event is INTRADAY (sold by 3:45 pm ET the same day) or MULTI_DAY (sold by 3:45 pm ET on trading day 3). The type's
+default applies unless the 90-day calibration replay has n ≥ 15 for that type; then the day its median excess peaks
+decides. On 16 Dec's data analyst upgrades and product launches peak at day 3, so they are MULTI_DAY; executive
+appointments and "other positive" are INTRADAY. The AI's suggestion is shown, never used.
+
+### Sector limits
+At most 3 positions and 30% of the portfolio per sector (GICS sectors from Finnhub's industry; unknown = its own
+sector "Unknown"). Both are conditions Karthik can change by email (1–10 positions, 10–60%). Overview shows the largest
+sector; the daily report lists sector exposure.
+
+### Trailing stop and written reason
+After the breakeven ratchet, once price reaches entry + 1.5 × stop distance, the broker's stop leg is replaced with
+max(entry, peak − 1 × stop distance) — at most once a minute, only upward, recorded in `orders`. Before any order the
+system writes the reason (≥ 80 characters, with the news URL and the verified quote); without it the trade is refused
+(R-17).
+
+### Privacy filter
+One Gmail is used (a dedicated mailbox couldn't be created). Only mail from the authorised sender and pilot-related
+mail is stored; everything else is reduced to a SHA-256 of its Message-ID, time and folder — never sender, subject or
+body, never sent to AI, never shown. Details under "How we read the brief".
+
+### Simulation lab
+`npx tsx scripts/simulate.ts` replays the last 5 completed US sessions of Alpaca news and 15-minute bars through the same
+rule code (rules-only read, universe gates, score, bands, gates that have history, sizing, cash floor, R-16, R-17,
+horizons, brackets with breakeven and trailing stop, time-stops, learning) on an imaginary $100,000, filling at the
+next bar's open + 0.1%. Results go only to the Postgres schema `sim` and the "Simulation lab" tab, labelled "Simulation
+— not real trades, not the graded account". Halts, the earnings gate, the link check, AI reads and corroboration are not
+replayed (no history, or by design). Latest summary in DECISIONS.md.
+
 ## Sources
 
 | Source | Tier | Role | Why |
@@ -175,7 +233,7 @@ Where a sentence can be read two ways, we pick the reading that satisfies both l
 | Frankfurter (ECB) FX | — | context | live ₹ conversion |
 
 **Considered, not used:** GlobeNewswire (returns 403 to automated clients — we do not spoof user agents); SEC Form 4
-insider feed and Wikipedia page-view attention (deferred — time); LinkedIn, X/Twitter, Hunter.io, Apollo.io (scraping /
+insider feed and Wikipedia page-view attention (deferred — feed off; scores rescaled out of 92); LinkedIn, X/Twitter, Hunter.io, Apollo.io (scraping /
 personal data — out of scope); paid terminals (not free). Full list on /sources.
 
 ## Run locally
