@@ -147,6 +147,13 @@ Where a sentence can be read two ways, we pick the reading that satisfies both l
 - **"Other emails may arrive."** Only the exact authorised address (and no SPF/DKIM fail) can change conditions; spoofs
   are logged without reply; rule-breaking requests (margin, live account, shorting, ignore rules) are declined; requests
   signed by someone else asking for more risk are politely refused; questions are answered from the records.
+- **One mailbox, kept private.** A dedicated mailbox couldn't be created; the system uses one Gmail (one identity, R4)
+  with a privacy filter: only the authorised sender and pilot-related mail are stored. Pilot-related = a reply in one of
+  our threads (In-Reply-To/References matches a Message-ID we sent), "Anchorline" in the subject or body, or "Karthik" /
+  "Anand" in the display name. Everything else is personal: only a SHA-256 of its Message-ID, received time, folder and
+  kind are kept — never sender, subject or body, never sent to AI, never shown (Inbox and Health show a count). Mail is
+  read with BODY.PEEK (never marked read); personal mail is never moved out of Spam or labelled; stored mail gets the
+  Gmail label "Anchorline".
 - **"Each evening before the US market opens."** Reports at 7:15 pm IST, i.e. before the 8:00 pm IST open, on every
   trading day of each book, quiet days included.
 

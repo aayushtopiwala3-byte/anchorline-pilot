@@ -27,7 +27,7 @@ locally (unit test or local run), **N** = not proven yet. Statuses are updated a
 | Q-19 | week-on-week history | Week 0 practice, Week 1+ pilot, Δ ▲/▼ | G-15, G-16 | Weekly history | L |
 | Q-20 | no social scraping | not used; listed under Considered, not used | — | Sources | L |
 | R3 | never lose an input | every item/email stored before processing with status/skip reason | DB | Inbox, Health | L |
-| R4 | one identity | single Gmail for send + read, shown in footers | — | footer | N (needs Gmail) |
+| R4 | one identity | single Gmail for send + read, shown in footers; P0-2 privacy filter (authorised / pilot / personal → hash only) | tests/privacy.test.ts; 16 Dec purge + live Inbox/Health count; test email arrived | footer, Inbox | P |
 | R5 | match generously, decide strictly | exact From + no spf/dkim fail; In-Reply-To handled; quoted history stripped | E-07, E-10 | Inbox | L |
 | R6 | ack within 10 minutes | inbox polled every 2 min, processed same tick | — | Inbox | N (needs Gmail) |
 | R7 | same number everywhere | all views use `lib/metrics.ts` | code | all | L |

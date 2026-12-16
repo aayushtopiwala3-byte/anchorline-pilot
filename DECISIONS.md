@@ -71,7 +71,7 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   phase "before" (no orders until 17 Dec).
 - /api/tick now replies 202 immediately and runs the tick with `after()` (same 60 s budget), so a scheduler timeout
   can't cut a tick short. `?wait=1` runs synchronously; `?book=X|P` limits a tick to one book.
-- The pilot Gmail is also a personal mailbox: unrelated mail is stored but masked on the public Inbox page and left out
+- (Superseded 16 Dec by P0-2 below.) The pilot Gmail is also a personal mailbox: unrelated mail is stored but masked on the public Inbox page and left out
   of daily reports (count only); only pilot-related spam is moved to the Inbox.
 - 15 Dec, 23:10 IST, grader rehearsal (12 golden emails, injected as [REHEARSAL], real processor, replies to
   PRACTICE_REPORT_TO): first run 11/12 and exposed three bugs, all fixed with deterministic code:
@@ -89,3 +89,15 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   "account is not allowed to short"; cancel → parent and both legs canceled, 0 filled; PRACTICE 0 positions, 0 open
   orders after; PILOT 0 orders ever, 0 positions before and after. Test ids use the "ANCIT-" prefix so the engine
   (which only matches "ANC-X-T###") can never adopt them. Result stored in kv `integration:X` and audit_log.
+- 16 Dec, 14:45 IST, P0-2 privacy filter. A dedicated mailbox couldn't be created; the system uses one Gmail (one
+  identity, R4) with a privacy filter: only the authorised sender and pilot-related mail are stored. Every inbound email
+  is sorted before storage: (a) exactly AUTHORIZED_SENDER → full processing; (b) pilot-related from anyone else (reply
+  to a Message-ID we sent, "Anchorline" in subject/body, "Karthik"/"Anand" in display name) → stored, shown, never acted
+  on; (c) personal → only SHA-256(Message-ID), received time, folder, kind "personal (not shown)". IMAP reads use
+  BODY.PEEK (verified: a fetched message stays unread); only (a)/(b) leave Spam; only (a)/(b) get the Gmail label
+  "Anchorline" (verified on the test email). The narrower definition replaces yesterday's broader keyword list
+  ("trading", "portfolio", "pilot" no longer count). Purge: all 96 stored non-rehearsal emails classified personal and
+  replaced by hash-only rows (0 rows with any sender/subject/body left); 24 rehearsal rows kept; 96 audit_log entries
+  that held a personal sender address scrubbed; the stored copy of the 15 Dec PRACTICE report (sent only to
+  PRACTICE_REPORT_TO, before yesterday's masking fix) had two personal senders/subjects redacted. Test email to
+  PRACTICE_REPORT_TO sent and confirmed in the Inbox. Re-runnable: `npx tsx scripts/privacy-purge.ts [--apply]`.
