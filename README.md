@@ -182,7 +182,9 @@ npm test                     # unit tests (rules golden set + email set)
 
 Other scripts: `npm run calibrate` (rules-only replay of 90 days of Alpaca news → event-type weights; add `-- --apply`
 to write them), `npm run rehearsal` (injects the email golden set as [REHEARSAL] emails, runs the real processor,
-restores config v1; refuses once PILOT has started).
+restores config v1; refuses once PILOT has started), `npm run integration` (§12 broker test on the PRACTICE paper
+account only: 1-share limit bracket 50% below market, client_order_id round-trip, duplicate-id refusal, paper guard,
+margin 1× / no-shorting with a naked short that must be rejected, then cancel; PILOT is only read before and after).
 
 ## Deploy
 

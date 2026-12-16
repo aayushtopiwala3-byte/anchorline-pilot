@@ -6,13 +6,13 @@ locally (unit test or local run), **N** = not proven yet. Statuses are updated a
 
 | ID | Brief says | Implementation | Test / proof | Shows on | Status |
 |---|---|---|---|---|---|
-| Q-01 | "Use only the paper account. Do not open or use a live trading account, and do not connect any real money." | `paperGuard()` throws unless the base URL is `paper-api.alpaca.markets`; checked every tick and before every order | code path; /health | header badge, /why | L |
+| Q-01 | "Use only the paper account. Do not open or use a live trading account, and do not connect any real money." | `paperGuard()` throws unless the base URL is `paper-api.alpaca.markets`; checked every tick and before every order | code path; /health; `npm run integration` (16 Dec: guard refuses a live URL before any request) | header badge, /why | P (integration) |
 | Q-02 | "the system must run entirely on its own" | cron-job.org every minute + GitHub Actions backup → `/api/tick`; no trading button exists | /health ticks | Health | N (needs deploy + cron) |
 | Q-03 | trading days and hours | Alpaca `/v2/calendar` + `/v2/clock`; never hard-coded | G-03, G-15 | Weeks | L |
 | Q-04 | "Every position must be opened because of a specific news event." | entry requires a scored event with URL; R-12 link check before the order | trade page | /trades/[id] | L (code) |
 | Q-05 | "sold within three trading days" | sell-by 3:45 pm ET on trading day 3, entry = day 1; R-X7 time-stop; capped at book end | G-03 | Overview sell-by countdown | L |
 | Q-06 | "No single stock may be more than 10% of the portfolio." | entry cap 9%, trim at 9.8% → 9% (R-X6), new limit via email → R-X8 | G-04, G-10 | Compliance board | L |
-| Q-07 | "the account must never run out of cash" | margin ×1 + no shorting enforced & verified; cash floor 10% incl. open buys (R-03) | G-02 | Compliance board | L |
+| Q-07 | "the account must never run out of cash" | margin ×1 + no shorting enforced & verified; cash floor 10% incl. open buys (R-03) | G-02; `npm run integration` (16 Dec: margin 1×, naked short → HTTP 403 "not allowed to short") | Compliance board | P (margin/shorting) · L (cash floor) |
 | Q-08 | "at least 20 completed trades" | round trips per book; quality floor never lowered | G-17 | hero tile X/20, readiness | N (during pilot) |
 | Q-09 | "a quiet day can pass without one" | score bar 60/70 fixed; quiet-day report section lists near-misses and why | report builder | daily email | L |
 | Q-10 | "Every trade needs a written reason … including the news it came from" | reason written at entry from stored facts (AI smoothing, template fallback) + link + quote | trade page | /trades/[id] | L (code) |

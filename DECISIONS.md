@@ -81,3 +81,11 @@ Each entry: what we chose, why, and what we gave up. Times are IST.
   are now a paused_from/paused_until window inside the conditions; (3) "tomorrow (Thursday)" is contradictory on a
   Tuesday — the pause now covers both days and the ack asks Karthik to confirm. Second run: 12/12 PASS; conditions
   restored to v1 defaults (v17, verified). Inbox processing now claims each email atomically.
+- 16 Dec, 14:13 IST (03:43 ET, market closed), §12 integration test on PRACTICE (…12IL) only — `npm run integration`,
+  11/11 PASS: accounts distinct (…12IL ≠ …AA3D); paper guard refuses a live base URL before any request; account config
+  margin 1× / no_shorting verified; 1-share BUY F limit bracket at $5.68 (50% below $11.355) accepted with both legs
+  held; client_order_id `ANCIT-X-20261216084357` round-trips (submit → by_client_order_id → by id → open list);
+  resubmitting the same id → HTTP 422 and the engine's recovery lookup returns the original; a naked short → HTTP 403
+  "account is not allowed to short"; cancel → parent and both legs canceled, 0 filled; PRACTICE 0 positions, 0 open
+  orders after; PILOT 0 orders ever, 0 positions before and after. Test ids use the "ANCIT-" prefix so the engine
+  (which only matches "ANC-X-T###") can never adopt them. Result stored in kv `integration:X` and audit_log.

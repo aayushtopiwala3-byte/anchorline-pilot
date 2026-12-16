@@ -10,6 +10,7 @@
     "test": "vitest run",
     "db:push": "drizzle-kit push --force",
     "calibrate": "tsx scripts/calibrate.ts",
+    "integration": "tsx scripts/integration-practice.ts",
     "rehearsal": "tsx scripts/grader-rehearsal.ts",
     "tick": "tsx scripts/tick-local.ts"
   },
