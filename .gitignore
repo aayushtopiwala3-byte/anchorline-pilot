@@ -43,3 +43,6 @@ next-env.d.ts
 !.env.example
 scripts/.*
 * 2.*
+scripts/.flag.ts
+scripts/.debatecheck.ts
+scripts/.seal.ts

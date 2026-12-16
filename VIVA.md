@@ -58,6 +58,12 @@
 - **Why do losses weigh 1.25×?** Being wrong costs more than being right gains (a stop-out is a real loss; a missed
   winner isn't). Weighting losses 1.25× makes trust fall a little faster than it rises; the 3% fade lets old results
   matter less as new ones arrive.
+- **Why can the bear block but the bull can't force a trade?** The debate is AI, and AI is allowed to reduce risk, never
+  to add it. A bear red flag only counts with a quote we find in the source; even then it takes full → half, and only
+  dilution or a guidance contradiction (facts that directly undercut the news) block a half-size trade. A persuasive bull
+  can't lift a score, a band or a size.
+- **How would you know if someone edited the records?** Every audit row's hash includes the previous row's hash; any
+  edit or deletion breaks the chain from that row, and Health turns red with the row id.
 - **Why does the email filter exist?** We had to use one Gmail that also receives personal mail. The filter keeps only
   Karthik's mail and pilot-related mail; everything else is reduced to a hash and a count — never stored, shown or sent
   to the AI. Mail is read without marking it read.
